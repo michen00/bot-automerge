@@ -22,7 +22,10 @@ def _view(state: dict[str, Any], field: str) -> object:
         case 'labels':
             return [{'name': name} for name in state['labels']]
         case 'autoMergeRequest':
-            return {'mergeMethod': 'SQUASH'} if state['armed'] else None
+            if not state['armed']:
+                return None
+            by = {'is_bot': not state['armed_by_a_person'], 'login': 'someone'}
+            return {'mergeMethod': 'SQUASH', 'enabledBy': by}
         case 'state' | 'reviewDecision' | 'headRefOid':
             return state[field]
     sys.exit(f'fake gh: unexpected field: {field}')

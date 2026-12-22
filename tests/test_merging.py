@@ -15,7 +15,7 @@ from tests.harness import (
 )
 
 _MERGE = step('Re-check the kill switch, then approve and merge')
-_CLEANUP = step('Disarm auto-merge unless this run armed it or held it')
+_CLEANUP = step('Disarm auto-merge unless this run armed it')
 _DISARM = step('Disarm auto-merge', 'disarm')
 _HEAD = 'a' * 40
 _OFF = 'view autoMergeRequest'
@@ -122,13 +122,18 @@ def test_a_refused_arming_does_not_report_auto_merge_on(tmp_path: Path) -> None:
     assert run.outputs == {}
 
 
-def _cleanup(tmp_path: Path, state: State, *, armed_here: bool) -> Run:
+def _cleanup(
+    tmp_path: Path, state: State, *, armed_here: bool, held: bool = False
+) -> Run:
     """Run the job's last step."""
     return run_step(
         _CLEANUP,
         tmp_path,
         state,
-        env={'ARMED_HERE': 'true' if armed_here else ''},
+        env={
+            'ARMED_HERE': 'true' if armed_here else '',
+            'HELD': str(held).lower(),
+        },
     )
 
 
@@ -173,6 +178,23 @@ def test_a_run_that_armed_nothing_disarms_an_earlier_arm(tmp_path: Path) -> None
     assert run.returncode == 0, run.stderr
     assert run.names == [_OFF, 'disable', _OFF]
     assert run.state['armed'] is False
+
+
+@pytest.mark.parametrize(
+    ('held', 'by_a_person', 'stays_on'),
+    [(True, True, True), (True, False, False), (False, True, False)],
+    ids=['held-person', 'held-app', 'untrusted-person'],
+)
+def test_only_a_person_keeps_auto_merge_on_for_a_held_head(
+    tmp_path: Path, *, held: bool, by_a_person: bool, stays_on: bool
+) -> None:
+    """An earlier run may have armed a push that was eligible, and this one is not."""
+    state = State(armed=True, armed_by_a_person=by_a_person)
+
+    run = _cleanup(tmp_path, state, armed_here=False, held=held)
+
+    assert run.returncode == 0, run.stderr
+    assert run.state['armed'] is stays_on
 
 
 def test_a_pull_request_that_is_not_armed_is_only_read(tmp_path: Path) -> None:

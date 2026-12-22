@@ -57,6 +57,7 @@ class State:
 
     labels: list[str] = field(default_factory=list)
     armed: bool = False
+    armed_by_a_person: bool = False
     state: str = 'OPEN'
     reviewDecision: str = ''  # noqa: N815 -- the field's name in `gh pr view --json`
     headRefOid: str = 'a' * 40  # noqa: N815 -- the field's name in `gh pr view --json`
