@@ -172,8 +172,11 @@ def test_nothing_from_the_pull_request_is_checked_out() -> None:
     assert not [action for action in uses if action.startswith('./')]
 
 
-def test_no_script_unpacks_the_pull_request() -> None:
-    """A fetch brings in the pull request's commits, and no command writes its files."""
+def test_no_script_checks_out_the_pull_request() -> None:
+    """The scripts use only the `git` and `gh` commands listed here.
+
+    Add one only if it cannot write the pull request's files to disk.
+    """
     scripts = '\n'.join(candidate.get('run', '') for candidate in _ALL_STEPS)
     code = re.sub(r'^\s*#.*$', '', scripts, flags=re.MULTILINE)
 
