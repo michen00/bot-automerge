@@ -21,7 +21,7 @@ concurrency:
 jobs:
   comment:
     name: Comment
-    # The comment action finds the pull request from the run's head, not the artifact.
+    # Only a pull request run has a pull request to comment on.
     if: github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 5

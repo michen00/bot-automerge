@@ -6,7 +6,7 @@ name: Sync template files
 
 on:
   schedule:
-    - cron: '17 13 * * 2' # Tuesdays at 13:17 UTC; GitHub delays runs at the top of the hour
+    - cron: '17 13 * * 2' # off the hour, when GitHub is likelier to delay runs
   workflow_dispatch:
 
 permissions: {}
@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      contents: read # read michen00/template
+      contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,7 +45,7 @@ jobs:
           github-token: ${{ github.token }}
           fail-on-error: 'true'
 
-      # The App's pull request starts the required checks, which GITHUB_TOKEN's would not.
+      # GITHUB_TOKEN's pull request would hold its checks for approval; the App's does not.
       - name: Mint an App token
         id: app-token
         if: steps.sync.outputs.has-changes == 'true'
