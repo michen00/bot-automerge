@@ -1,0 +1,38 @@
+---
+name: Freeze pull request links
+
+# `pull_request_target` gives this a write token, so no step may check out or run the
+# pull request's code.
+
+on:
+  pull_request_target:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Merged pull request whose links to its own branch to freeze
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: freeze-pr-links-${{ github.event.pull_request.number || inputs.pr_number }}
+  cancel-in-progress: false
+
+jobs:
+  freeze:
+    name: Freeze links
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || github.event.pull_request.merged
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: michen00/freeze-pr-links@74d5e80cde3445c0aec6cb684dd2d15c6907d4b6 # v0.1.2
+        with:
+          pr-number: ${{ github.event.pull_request.number || inputs.pr_number }}

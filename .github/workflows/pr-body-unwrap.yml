@@ -1,0 +1,19 @@
+---
+name: Unwrap pull request description
+
+# The called workflow refuses `pull_request`, where the pull request's own copy of this
+# file would grant the write token.
+
+on:
+  pull_request_target:
+    types: [opened, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  unwrap:
+    name: Unwrap
+    permissions:
+      pull-requests: write
+    # yamllint disable-line rule:line-length
+    uses: michen00/markdown-prose-hooks/.github/workflows/unwrap-pr-body.yml@33611be3aa4679f0d789929e6b79b4837b38c728 # v0.5.4
