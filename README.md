@@ -5,7 +5,7 @@
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=plastic)](CONTRIBUTING.md)
 [![License](https://img.shields.io/github/license/michen00/bot-automerge?style=plastic)](LICENSE)
 
-`michen00/bot-automerge` is a reusable GitHub Actions workflow that approves pull requests from Dependabot, and from other bots you name, and squash-merges them once CI passes. Before it approves anything, it checks that GitHub created every commit and that the bot or an admin pushed it. It approves and merges only the commit it checked.
+`michen00/bot-automerge` is a reusable GitHub Actions workflow that approves pull requests from Dependabot, and from other bots you name, and squash-merges them once CI passes. Before it approves anything, it checks that GitHub created every commit, and that every push by someone other than the bot or an admin added only clean merges. It approves and merges only the commit it checked.
 
 ## Contents
 
@@ -25,15 +25,17 @@ Set up the repository first:
 
 1. In Settings, General, turn on **Allow auto-merge** and **Allow squash merging**.
 2. In Settings, Actions, General, turn on **Allow GitHub Actions to create and approve pull requests**.
-3. Add a ruleset for the default branch that requires at least one CI check and at least one approval, with **Dismiss stale pull request approvals when new commits are pushed** turned on. The workflow gives that approval. Without the dismissal, a commit pushed after auto-merge is on could merge before the workflow checks it, so the workflow holds every pull request. If you cannot require a check, see [`wait-for-checks`](#inputs-and-secrets).
+3. Add a ruleset for the default branch that requires at least one CI check and one approval, with **Dismiss stale pull request approvals when new commits are pushed** turned on. The workflow gives that approval. Without the dismissal, a commit pushed after auto-merge is on could merge before the workflow checks it, so the workflow holds every pull request. If you cannot require a check, see [`wait-for-checks`](#inputs-and-secrets).
 4. Create a label named `do not auto-merge`.
 5. In a public repository, allow the `pull_request_target` event, which [GitHub blocks there by default](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target). In Settings, Actions, Policies, create an active policy that targets only `.github/workflows/bot-automerge.yml` and whose event rule allows only `pull_request_target`. Without it, every run ends in a startup failure and nothing merges.
 
 Then save one of these as `.github/workflows/bot-automerge.yml`. Pin the full commit SHA of a [release](https://github.com/michen00/bot-automerge/releases), with its version in a comment.
 
+A merge made with `GITHUB_TOKEN` starts no other workflow, so CI and deployments that run on a push to the default branch do not run. A merge made as a GitHub App starts them.
+
 ### With a GitHub App
 
-A merge made with `GITHUB_TOKEN` starts no other workflow, so CI and deployments that run on a push to the default branch do not run. A merge made as a GitHub App starts them. The App needs read and write access to Contents and Pull requests. Store its client ID as the Actions variable `APP_CLIENT_ID` and its private key as the Actions secret `APP_PRIVATE_KEY`.
+Install the App on the repository, with read and write access to Contents and Pull requests. Store its client ID as the Actions variable `APP_CLIENT_ID` and its private key as the Actions secret `APP_PRIVATE_KEY`.
 
 ```yaml
 name: Bot auto-merge
@@ -91,8 +93,8 @@ Keep three things as they are:
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `trusted-bots` | `'["dependabot[bot]"]'` | JSON array of the bot logins whose pull requests may merge. Each must end in `[bot]`. |
-| `required-checks` | empty | Checks the base branch must require before auto-merge is armed, one per line. Empty means at least one check of any name. |
+| `trusted-bots` | `'["dependabot[bot]"]'` | JSON array of the bot logins whose pull requests may merge. Each must end in `[bot]`. Every listed bot except Dependabot can merge any change that passes CI. |
+| `required-checks` | empty | Checks the base branch must require before the workflow turns auto-merge on, one per line. Empty means at least one check of any name. |
 | `wait-for-checks` | `false` | Wait for every other check on the head commit, up to 25 minutes, and then merge directly. Use it only when the base branch cannot require a check. It cannot be combined with `required-checks`. If the branch requires approvals, have it dismiss old ones, because the workflow does not check that here. |
 | `kill-switch-label` | `do not auto-merge` | The label that keeps a pull request from being merged automatically. |
 | `app-client-id` | empty | Client ID of the GitHub App to merge as. |
@@ -114,19 +116,19 @@ A pull request merges without a person only when all of these hold:
 - CI covers it: the base branch requires a check, or `wait-for-checks` is on and the checks passed.
 - A ruleset on the base branch requires an approval and dismisses it when a commit is pushed, or `wait-for-checks` is on. Branch protection does not count, because the workflow's token cannot read its review settings.
 
-Anything else waits for a person, and the run's log says why. If auto-merge is already on for a commit that a run does not trust, the run turns it off. If the run trusts the commit but holds the pull request, it turns auto-merge off only if an app turned it on, so you can still turn it on yourself.
+Anything else waits for a person, and the run's log says why. If a commit or a push fails its check, or a new commit arrives during the run, the run turns off auto-merge that is already on. If the run holds the pull request for any other reason, it turns auto-merge off only if an app turned it on, so you can still turn it on yourself.
 
 ## The kill switch
 
-Add the `do not auto-merge` label to stop a pull request from merging automatically. The label also turns auto-merge off if it is already on, on any pull request, whoever turned it on. Remove the label to let the workflow try again.
+Add the `do not auto-merge` label to stop a pull request from merging automatically. On any pull request, the label also turns off auto-merge that is already on, whoever turned it on. Remove the label to let the workflow try again.
 
 The label does not withdraw an approval that the workflow already gave.
 
 ## Updating this workflow
 
-Dependabot updates the pinned SHA and its version comment when there is a new release. The workflow never merges that pull request itself, because the old version would be approving its own replacement. Review and merge it by hand.
+Dependabot's `github-actions` updates include the pinned SHA and its version comment. The workflow never merges that pull request itself, because the old version would be approving its own replacement. Review and merge it by hand.
 
-If you group your GitHub Actions updates, leave this one out of the group. Otherwise the whole group waits for you:
+If you group those updates in `.github/dependabot.yml`, leave this one out of the group. Otherwise the whole group waits for you:
 
 ```yaml
 groups:
@@ -156,7 +158,7 @@ Many repositories need less than this:
 - [`fastify/github-action-merge-dependabot`](https://github.com/fastify/github-action-merge-dependabot) adds version limits, package exclusions, and merge windows, for Dependabot only. By default, it skips a pull request that has any commit by someone else, such as the merge that **Update branch** makes.
 - [Renovate](https://docs.renovatebot.com/key-concepts/automerge/) can merge its own pull requests.
 
-This workflow is for repositories that merge their default branch into open bot pull requests, that trust more than one bot, or that want to know who pushed every commit before it merges.
+This workflow is for repositories that merge their default branch into open bot pull requests, that trust more than one bot, or that want every push checked before anything merges.
 
 ## Documentation [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/michen00/bot-automerge)
 

@@ -111,10 +111,10 @@ jobs:
         id: creds
         env:
           APP_CLIENT_ID_VALUE: ${{ inputs.app-client-id }}
-          APP_KEY_VALUE: ${{ secrets.app-private-key }}
+          APP_KEY_SET: ${{ secrets.app-private-key != '' }}
         run: |
           set -euo pipefail
-          if [ -n "$APP_CLIENT_ID_VALUE" ] && [ -n "$APP_KEY_VALUE" ]; then
+          if [ -n "$APP_CLIENT_ID_VALUE" ] && [ "$APP_KEY_SET" = true ]; then
             echo "available=true" >>"$GITHUB_OUTPUT"
           else
             echo "available=false" >>"$GITHUB_OUTPUT"
@@ -486,11 +486,21 @@ jobs:
           MAX_WAIT_SECONDS: '1500'
         run: |
           set -euo pipefail
-          decline() {
-            echo "::warning::$1 Not merging."
-            echo "passed=false" >>"$GITHUB_OUTPUT"
+          # `gh pr checks` reads the current head's checks, not the verified head's. On any
+          # other head there is no verdict, so the last step turns auto-merge off, whoever
+          # armed it.
+          verdict() {
+            local current
+            current=$(gh pr view "$PR_NUMBER" --json headRefOid --jq .headRefOid)
+            if [ "$current" = "$VERIFIED_HEAD" ]; then
+              echo "$2"
+              echo "passed=$1" >>"$GITHUB_OUTPUT"
+            else
+              echo "::warning::The head moved off the verified commit. Not merging."
+            fi
             exit 0
           }
+          decline() { verdict false "::warning::$1 Not merging."; }
           echo "Letting other workflows' checks register (${SETTLE_SECONDS}s)."
           sleep "$SETTLE_SECONDS"
           deadline=$((SECONDS + MAX_WAIT_SECONDS))
@@ -516,14 +526,7 @@ jobs:
               if [ "$passed" -eq 0 ]; then
                 decline "Every check was skipped."
               fi
-              # `gh pr checks` reads the current head's checks, not the verified head's.
-              current=$(gh pr view "$PR_NUMBER" --json headRefOid --jq .headRefOid)
-              if [ "$current" != "$VERIFIED_HEAD" ]; then
-                decline "The head moved off the verified commit."
-              fi
-              echo "::notice::${passed} check(s) passed."
-              echo "passed=true" >>"$GITHUB_OUTPUT"
-              exit 0
+              verdict true "::notice::${passed} check(s) passed."
             fi
             if [ "$SECONDS" -ge "$deadline" ]; then
               decline "Timed out with ${pending} check(s) pending."
@@ -591,7 +594,8 @@ jobs:
           HELD: >-
             ${{ steps.provenance.outputs.trusted == 'true' &&
             (steps.eligible.outputs.should_merge == 'false' ||
-            steps.base-rules.outputs.required == 'false') }}
+            steps.base-rules.outputs.required == 'false' ||
+            steps.checks.outputs.passed == 'false') }}
         run: |
           set -euo pipefail
           reason="this run did not arm a head it vouched for"

@@ -145,8 +145,44 @@ def test_the_last_step_runs_unless_this_run_held_a_trusted_head() -> None:
     assert flat(last['env']['HELD']) == (
         "${{ steps.provenance.outputs.trusted == 'true' && "
         "(steps.eligible.outputs.should_merge == 'false' || "
-        "steps.base-rules.outputs.required == 'false') }}"
+        "steps.base-rules.outputs.required == 'false' || "
+        "steps.checks.outputs.passed == 'false') }}"
     )
+
+
+def test_only_the_token_action_receives_the_app_key() -> None:
+    """Besides that action's input, the workflow asks only whether the key is set."""
+    key = '${{ secrets.app-private-key }}'
+    [receiver] = [candidate for candidate in _ALL_STEPS if key in str(candidate)]
+    source = WORKFLOW_PATH.read_text(encoding='utf-8')
+
+    assert re.findall(r'\$\{\{[^}]*\bsecrets\b[^}]*\}\}', source) == [
+        "${{ secrets.app-private-key != '' }}",
+        key,
+    ]
+    assert receiver['uses'].startswith('actions/create-github-app-token@')
+    assert receiver['with']['private-key'] == key
+
+
+@pytest.mark.parametrize(
+    ('client_id', 'key_set', 'available'),
+    [('Iv1', 'true', 'true'), ('Iv1', 'false', 'false'), ('', 'true', 'false')],
+    ids=['both', 'no-key', 'no-client-id'],
+)
+def test_the_app_needs_its_client_id_and_its_key(
+    tmp_path: Path, client_id: str, key_set: str, available: str
+) -> None:
+    """With either one missing, the merge falls back to the default token."""
+    detect = step('Detect App credentials')
+    run = run_step(
+        detect,
+        tmp_path,
+        env={'APP_CLIENT_ID_VALUE': client_id, 'APP_KEY_SET': key_set},
+    )
+
+    assert detect['env']['APP_KEY_SET'] == "${{ secrets.app-private-key != '' }}"
+    assert run.returncode == 0, run.stderr
+    assert run.outputs == {'available': available}
 
 
 def test_the_approval_is_github_actions_and_the_merge_is_the_apps() -> None:
