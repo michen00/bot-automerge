@@ -5,7 +5,7 @@
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=plastic)](CONTRIBUTING.md)
 [![License](https://img.shields.io/github/license/michen00/bot-automerge?style=plastic)](LICENSE)
 
-`michen00/bot-automerge` is a reusable GitHub Actions workflow that approves pull requests from Dependabot, and from other bots you name, and squash-merges them once CI passes. Before it approves anything, it checks that GitHub created every commit and that the bot or an admin pushed it. It approves and merges only the commit it checked.
+`michen00/bot-automerge` is a reusable GitHub Actions workflow that approves pull requests from Dependabot, and from other bots you name, and squash-merges them once CI passes. Before it approves anything, it checks that GitHub created every commit, and that anyone other than the bot or an admin pushed only clean merges. It approves and merges only the commit it checked.
 
 ## Contents
 

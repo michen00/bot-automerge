@@ -219,14 +219,14 @@ def test_anything_but_green_checks_declines_and_passes_the_run(
     assert reason in run.log
 
 
-def test_green_checks_on_another_head_decline(tmp_path: Path) -> None:
-    """`gh pr checks` reads whatever the head is by then."""
+def test_green_checks_on_another_head_leave_no_verdict(tmp_path: Path) -> None:
+    """A decline would keep a person's auto-merge on for a head that nothing checked."""
     state = State(headRefOid='b' * 40)
 
     run = _wait(tmp_path, [_OWN, _check('lint', 'pass')], state=state)
 
     assert run.returncode == 0, run.stderr
-    assert run.outputs == {'passed': 'false'}
+    assert run.outputs == {}
     assert 'The head moved off the verified commit.' in run.log
 
 

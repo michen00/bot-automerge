@@ -111,10 +111,10 @@ jobs:
         id: creds
         env:
           APP_CLIENT_ID_VALUE: ${{ inputs.app-client-id }}
-          APP_KEY_VALUE: ${{ secrets.app-private-key }}
+          APP_KEY_SET: ${{ secrets.app-private-key != '' }}
         run: |
           set -euo pipefail
-          if [ -n "$APP_CLIENT_ID_VALUE" ] && [ -n "$APP_KEY_VALUE" ]; then
+          if [ -n "$APP_CLIENT_ID_VALUE" ] && [ "$APP_KEY_SET" = true ]; then
             echo "available=true" >>"$GITHUB_OUTPUT"
           else
             echo "available=false" >>"$GITHUB_OUTPUT"
@@ -519,7 +519,9 @@ jobs:
               # `gh pr checks` reads the current head's checks, not the verified head's.
               current=$(gh pr view "$PR_NUMBER" --json headRefOid --jq .headRefOid)
               if [ "$current" != "$VERIFIED_HEAD" ]; then
-                decline "The head moved off the verified commit."
+                # No verdict, so the last step turns auto-merge off, whoever armed it.
+                echo "::warning::The head moved off the verified commit. Not merging."
+                exit 0
               fi
               echo "::notice::${passed} check(s) passed."
               echo "passed=true" >>"$GITHUB_OUTPUT"
@@ -591,7 +593,8 @@ jobs:
           HELD: >-
             ${{ steps.provenance.outputs.trusted == 'true' &&
             (steps.eligible.outputs.should_merge == 'false' ||
-            steps.base-rules.outputs.required == 'false') }}
+            steps.base-rules.outputs.required == 'false' ||
+            steps.checks.outputs.passed == 'false') }}
         run: |
           set -euo pipefail
           reason="this run did not arm a head it vouched for"
