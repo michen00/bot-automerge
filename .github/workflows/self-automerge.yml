@@ -1,0 +1,26 @@
+---
+name: Bot auto-merge
+
+# Pinned by commit, as in any other repository. With `./`, a merged change to the
+# workflow would run here at once, so the workflow refuses that form.
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+permissions: {}
+
+jobs:
+  bot-automerge:
+    permissions:
+      actions: read
+      checks: read
+      contents: write
+      pull-requests: write
+      statuses: read
+    # yamllint disable-line rule:line-length
+    uses: michen00/bot-automerge/.github/workflows/bot-automerge.yml@4e3e2f4a91fc95dcd0b8609e09a1b3e1499f8f77 # unreleased
+    with:
+      app-client-id: ${{ vars.APP_CLIENT_ID }}
+    secrets:
+      app-private-key: ${{ secrets.APP_PRIVATE_KEY }}
