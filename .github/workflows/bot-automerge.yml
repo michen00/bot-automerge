@@ -411,8 +411,12 @@ jobs:
       # Auto-merge waits only for the checks the base branch requires, so with none
       # required it would merge before CI reports. A ruleset or branch protection can
       # require one.
-      - name: Hold unless the base branch requires CI
-        id: ci-required
+      #
+      # `--match-head-commit` binds only the arming, so a later push merges too if CI
+      # passes before its run turns auto-merge off. A required approval that a push
+      # dismisses stops that merge. Only a ruleset can show this token that rule.
+      - name: Hold unless the base branch requires CI and fresh approval
+        id: base-rules
         if: steps.eligible.outputs.should_merge == 'true' && !inputs.wait-for-checks
         env:
           GH_TOKEN: ${{ github.token }}
@@ -422,9 +426,19 @@ jobs:
           # Assigned under `set -e`, so a failed read fails the step rather than reading
           # as no required check, and nothing is armed.
           set -euo pipefail
-          from_rulesets=$(gh api --paginate "repos/${GH_REPO}/rules/branches/${BASE_REF}" \
-            --jq '.[] | select(.type == "required_status_checks")
-              | .parameters.required_status_checks[].context')
+          rules=$(gh api --paginate "repos/${GH_REPO}/rules/branches/${BASE_REF}" --jq '.[]')
+          fresh=$(jq -s 'any(.[]; .type == "pull_request" and
+            .parameters.required_approving_review_count >= 1 and
+            .parameters.dismiss_stale_reviews_on_push == true)' <<< "$rules")
+          if [ "$fresh" != true ]; then
+            echo "::warning::no ruleset on ${BASE_REF} both requires an approval and" \
+                 "dismisses it on a new push, so a later push could merge unchecked;" \
+                 "holding for a human."
+            echo "required=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          from_rulesets=$(jq -r 'select(.type == "required_status_checks")
+            | .parameters.required_status_checks[].context' <<< "$rules")
           from_protection=$(gh api "repos/${GH_REPO}/branches/${BASE_REF}" \
             --jq '.protection.required_status_checks.contexts // [] | .[]')
           required=$(printf '%s\n%s\n' "$from_rulesets" "$from_protection")
@@ -523,7 +537,7 @@ jobs:
       - name: Re-check the kill switch, then approve and merge
         id: merge
         if: >-
-          steps.ci-required.outputs.required == 'true' ||
+          steps.base-rules.outputs.required == 'true' ||
           steps.checks.outputs.passed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -546,7 +560,7 @@ jobs:
           # Approves and merges in one step, since nothing withdraws an approval. The
           # approval is github-actions', not the App's: a catch-up pushes as the App, and a
           # ruleset can discount the last pusher's approval. Both name the verified head,
-          # so a later push leaves the approval stale and the merge refused.
+          # so a push that lands first is neither approved nor merged.
           decision=$(gh pr view "$PR_NUMBER" --json reviewDecision --jq .reviewDecision)
           if [ "$decision" = "APPROVED" ]; then
             echo "::notice::Already approved."
@@ -565,17 +579,19 @@ jobs:
           fi
 
       # Turns auto-merge off, whoever armed it, unless this run armed its verified head and
-      # then finds no kill switch, or held that head for a person on eligibility, who may
-      # have armed it. On `always()`, since a later event's run cancels this one. The label
-      # is read again because a disarm job can finish before the arming.
-      - name: Disarm auto-merge unless this run armed it or held it
-        if: >-
-          always() &&
-          !(steps.provenance.outputs.trusted == 'true' &&
-          steps.eligible.outputs.should_merge == 'false')
+      # then finds no kill switch. A verified head held for a person is that person's to
+      # arm, so only an app's arming goes: it can be this workflow's, from a push that was
+      # eligible. On `always()`, since a later event's run cancels this one. The label is
+      # read again because a disarm job can finish before the arming.
+      - name: Disarm auto-merge unless this run armed it
+        if: always()
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
           ARMED_HERE: ${{ steps.merge.outputs.armed }}
+          HELD: >-
+            ${{ steps.provenance.outputs.trusted == 'true' &&
+            (steps.eligible.outputs.should_merge == 'false' ||
+            steps.base-rules.outputs.required == 'false') }}
         run: |
           set -euo pipefail
           reason="this run did not arm a head it vouched for"
@@ -589,11 +605,18 @@ jobs:
               exit 0
             fi
           fi
-          # Anything short of a confirmed "off" disables again.
+          # Anything short of a confirmed "off", or a person's arming of a held head,
+          # disables again.
           for attempt in 1 2 3 4; do
             armed=$(gh pr view "$PR_NUMBER" --json autoMergeRequest \
-              --jq '.autoMergeRequest != null') || armed=unknown
-            if [ "$armed" = false ]; then
+              --jq '.autoMergeRequest | if . == null then "off"
+                elif .enabledBy.is_bot == false then "person" else "app" end') ||
+              armed=unknown
+            if [ "$armed" = off ]; then
+              exit 0
+            fi
+            if [ "$armed" = person ] && [ "$HELD" = true ]; then
+              echo "::notice::a person turned auto-merge on; leaving it on."
               exit 0
             fi
             if [ "$attempt" -eq 4 ]; then

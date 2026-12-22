@@ -117,14 +117,14 @@ def test_each_step_waits_for_the_verdict_before_it() -> None:
     names = [candidate['name'] for candidate in steps()]
     chain = {
         'Decide eligibility': "steps.provenance.outputs.trusted == 'true'",
-        'Hold unless the base branch requires CI': (
+        'Hold unless the base branch requires CI and fresh approval': (
             "steps.eligible.outputs.should_merge == 'true' && !inputs.wait-for-checks"
         ),
         'Wait for checks': (
             "steps.eligible.outputs.should_merge == 'true' && inputs.wait-for-checks"
         ),
         'Re-check the kill switch, then approve and merge': (
-            "steps.ci-required.outputs.required == 'true' || "
+            "steps.base-rules.outputs.required == 'true' || "
             "steps.checks.outputs.passed == 'true'"
         ),
     }
@@ -140,10 +140,12 @@ def test_the_last_step_runs_unless_this_run_held_a_trusted_head() -> None:
     """
     last = steps()[-1]
 
-    assert last['name'] == 'Disarm auto-merge unless this run armed it or held it'
-    assert flat(last['if']) == (
-        "always() && !(steps.provenance.outputs.trusted == 'true' && "
-        "steps.eligible.outputs.should_merge == 'false')"
+    assert last['name'] == 'Disarm auto-merge unless this run armed it'
+    assert last['if'] == 'always()'
+    assert flat(last['env']['HELD']) == (
+        "${{ steps.provenance.outputs.trusted == 'true' && "
+        "(steps.eligible.outputs.should_merge == 'false' || "
+        "steps.base-rules.outputs.required == 'false') }}"
     )
 
 
