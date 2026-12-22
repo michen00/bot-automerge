@@ -219,22 +219,27 @@ def test_anything_but_green_checks_declines_and_passes_the_run(
     assert reason in run.log
 
 
-def test_green_checks_on_another_head_leave_no_verdict(tmp_path: Path) -> None:
-    """A decline would keep a person's auto-merge on for a head that nothing checked."""
+@pytest.mark.parametrize('bucket', ['pass', 'fail', 'skipping', 'pending'])
+def test_checks_on_another_head_leave_no_verdict(tmp_path: Path, bucket: str) -> None:
+    """A verdict would keep a person's auto-merge on for a head that nothing checked."""
     state = State(headRefOid='b' * 40)
 
-    run = _wait(tmp_path, [_OWN, _check('lint', 'pass')], state=state)
+    run = _wait(tmp_path, [_OWN, _check('lint', bucket)], state=state)
 
     assert run.returncode == 0, run.stderr
     assert run.outputs == {}
     assert 'The head moved off the verified commit.' in run.log
 
 
-def test_a_checks_read_that_fails_leaves_no_verdict(tmp_path: Path) -> None:
+@pytest.mark.parametrize('bucket', ['pass', 'fail'])
+@pytest.mark.parametrize('read', ['checks', 'view headRefOid'])
+def test_a_read_that_fails_leaves_no_verdict(
+    tmp_path: Path, read: str, bucket: str
+) -> None:
     """A refused read fails the step, so nothing merges."""
-    state = State(headRefOid=_HEAD, fail={'checks': 1})
+    state = State(headRefOid=_HEAD, fail={read: 1})
 
-    run = _wait(tmp_path, [_OWN, _check('lint', 'pass')], state=state)
+    run = _wait(tmp_path, [_OWN, _check('lint', bucket)], state=state)
 
     assert run.returncode != 0
     assert run.outputs == {}

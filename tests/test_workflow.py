@@ -151,10 +151,15 @@ def test_the_last_step_runs_unless_this_run_held_a_trusted_head() -> None:
 
 
 def test_only_the_token_action_receives_the_app_key() -> None:
-    """Any other step may ask only whether the key is set."""
+    """Besides that action's input, the workflow asks only whether the key is set."""
     key = '${{ secrets.app-private-key }}'
     [receiver] = [candidate for candidate in _ALL_STEPS if key in str(candidate)]
+    source = WORKFLOW_PATH.read_text(encoding='utf-8')
 
+    assert re.findall(r'\$\{\{[^}]*\bsecrets\b[^}]*\}\}', source) == [
+        "${{ secrets.app-private-key != '' }}",
+        key,
+    ]
     assert receiver['uses'].startswith('actions/create-github-app-token@')
     assert receiver['with']['private-key'] == key
 
