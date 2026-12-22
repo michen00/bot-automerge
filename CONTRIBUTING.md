@@ -34,4 +34,4 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 `.github/workflows/sync-template.yml` lists the config files that this repository keeps identical to [michen00/template](https://github.com/michen00/template). Propose a change to one of them there.
 
-Prose in documentation, comments, and messages uses American spelling, the serial comma, and absolute dates such as 2026-06-11.
+Prose in documentation, comments, and messages uses American spelling, the serial comma, and absolute dates such as 2026-06-11. Workflow examples use a `<full-commit-sha>` placeholder, because Dependabot updates no Markdown file.
