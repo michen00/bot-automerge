@@ -26,7 +26,7 @@ uv run --locked pre-commit run --all-files   # run every hook, as CI does
 - The repository is public. Except for the public projects that it uses or compares itself with, never name an organization. Never name a private repository, an issue-tracker key, or a person other than the owner, `michen00`, in a file, commit message, or pull request.
 - The workflow runs on `pull_request_target` with a write token and the caller's App key. No step may check out or run anything from the pull request. The only checkout is the default branch.
 - Every guard fails closed: a read that fails ends the step or counts as "do not merge". Never add `2>/dev/null` or `|| true` to a read that a verdict depends on.
-- The approval and the merge both name the commit that the provenance step checked.
+- The approval and the merge both name the commit that the provenance step checked. Arming binds only that moment, so never arm unless the base branch dismisses an approval on a later push.
 - A pull request that changes the calling workflow waits for a person.
 - No `${{ }}` expression in a `run:` body. Pass values through `env:`.
 - Pin every third-party action to a full commit SHA with its version in a comment. Dependabot updates these and no Markdown file, so documentation examples use a `<full-commit-sha>` placeholder.

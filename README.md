@@ -25,7 +25,7 @@ Set up the repository first:
 
 1. In Settings, General, turn on **Allow auto-merge** and **Allow squash merging**.
 2. In Settings, Actions, General, turn on **Allow GitHub Actions to create and approve pull requests**.
-3. Require at least one CI check on the default branch, with a ruleset or branch protection. If you cannot, see [`wait-for-checks`](#inputs-and-secrets).
+3. Add a ruleset for the default branch that requires at least one CI check and at least one approval, with **Dismiss stale pull request approvals when new commits are pushed** turned on. The workflow gives that approval. Without the dismissal, a commit pushed after auto-merge is on could merge before the workflow checks it, so the workflow holds every pull request. If you cannot require a check, see [`wait-for-checks`](#inputs-and-secrets).
 4. Create a label named `do not auto-merge`.
 5. In a public repository, allow the `pull_request_target` event, which [GitHub blocks there by default](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target#default-policy-for-pull_request_target). In Settings, Actions, Policies, create an active policy that targets only `.github/workflows/bot-automerge.yml` and whose event rule allows only `pull_request_target`. Without it, every run ends in a startup failure and nothing merges.
 
@@ -93,7 +93,7 @@ Keep three things as they are:
 | --- | --- | --- |
 | `trusted-bots` | `'["dependabot[bot]"]'` | JSON array of the bot logins whose pull requests may merge. Each must end in `[bot]`. |
 | `required-checks` | empty | Checks the base branch must require before auto-merge is armed, one per line. Empty means at least one check of any name. |
-| `wait-for-checks` | `false` | Wait for every other check on the head commit, up to 25 minutes, and then merge directly. Use it only when the base branch cannot require a check. It cannot be combined with `required-checks`. |
+| `wait-for-checks` | `false` | Wait for every other check on the head commit, up to 25 minutes, and then merge directly. Use it only when the base branch cannot require a check. It cannot be combined with `required-checks`. If the branch requires approvals, have it dismiss old ones, because the workflow does not check that here. |
 | `kill-switch-label` | `do not auto-merge` | The label that keeps a pull request from being merged automatically. |
 | `app-client-id` | empty | Client ID of the GitHub App to merge as. |
 
@@ -112,8 +112,9 @@ A pull request merges without a person only when all of these hold:
 - It does not change the workflow file that calls this one.
 - For Dependabot, the update type is known. Patch, minor, and major updates all qualify. Another bot's pull request needs no update type.
 - CI covers it: the base branch requires a check, or `wait-for-checks` is on and the checks passed.
+- A ruleset on the base branch requires an approval and dismisses it when a commit is pushed, or `wait-for-checks` is on. Branch protection does not count, because the workflow's token cannot read its review settings.
 
-Anything else waits for a person, and the run's log says why. If auto-merge is already on for a commit that a run does not trust, the run turns it off.
+Anything else waits for a person, and the run's log says why. If auto-merge is already on for a commit that a run does not trust, the run turns it off. If the run trusts the commit but holds the pull request, it turns auto-merge off only if an app turned it on, so you can still turn it on yourself.
 
 ## The kill switch
 

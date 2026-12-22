@@ -1,6 +1,7 @@
 """Tests for the two steps that keep a merge waiting for CI.
 
-By default one step arms auto-merge only when the base branch requires CI. With
+By default one step arms auto-merge only when the base branch requires CI and an
+approval that a push dismisses. With
 `wait-for-checks` another waits for the checks itself.
 """
 
@@ -11,14 +12,24 @@ import pytest
 
 from tests.harness import REPO, Run, State, run_step, step
 
-_GATE = step('Hold unless the base branch requires CI')
+_GATE = step('Hold unless the base branch requires CI and fresh approval')
 _WAIT = step('Wait for checks')
 _RULES = f'repos/{REPO}/rules/branches/main'
 _BRANCH = f'repos/{REPO}/branches/main'
-_REVIEW_RULE = {
-    'type': 'pull_request',
-    'parameters': {'required_approving_review_count': 1},
-}
+
+
+def _review_rule(approvals: int, *, dismiss: bool) -> dict[str, Any]:
+    """Return a pull request rule as the API lists it."""
+    return {
+        'type': 'pull_request',
+        'parameters': {
+            'required_approving_review_count': approvals,
+            'dismiss_stale_reviews_on_push': dismiss,
+        },
+    }
+
+
+_REVIEW_RULE = _review_rule(1, dismiss=True)
 _RULES_CI = [
     _REVIEW_RULE,
     {
@@ -77,6 +88,22 @@ def test_a_base_branch_that_requires_no_check_holds(tmp_path: Path) -> None:
     assert run.returncode == 0, run.stderr
     assert run.outputs == {'required': 'false'}
     assert '::warning::main requires no status check' in run.log
+
+
+@pytest.mark.parametrize(
+    'review',
+    [[], [_review_rule(0, dismiss=True)], [_review_rule(1, dismiss=False)]],
+    ids=['no-rule', 'no-approval', 'approval-kept'],
+)
+def test_a_base_branch_that_keeps_old_approvals_holds(
+    tmp_path: Path, review: list[dict[str, Any]]
+) -> None:
+    """An armed merge would take a later push that no run has checked."""
+    run = _gate(tmp_path, rules=[*review, *_RULES_CI[1:]], branch=_BRANCH_LINT)
+
+    assert run.returncode == 0, run.stderr
+    assert run.outputs == {'required': 'false'}
+    assert '::warning::no ruleset on main both requires an approval' in run.log
 
 
 def test_named_checks_pass_when_every_one_is_required(tmp_path: Path) -> None:
