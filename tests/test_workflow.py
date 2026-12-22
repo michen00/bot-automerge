@@ -257,10 +257,10 @@ def test_no_run_body_contains_an_expression(path: Path) -> None:
 def test_every_action_is_pinned_to_a_commit(path: Path) -> None:
     """A tag can move, and these actions run beside the App key."""
     pins = re.findall(r'uses: (\S+@.*)', path.read_text(encoding='utf-8'))
+    released = r'\S+@[0-9a-f]{40} # v[\d.]+'
+    own = r'michen00/bot-automerge/\S+@[0-9a-f]{40} # unreleased'
 
-    assert not [
-        pin for pin in pins if not re.fullmatch(r'\S+@[0-9a-f]{40} # v[\d.]+', pin)
-    ]
+    assert not [pin for pin in pins if not re.fullmatch(f'{released}|{own}', pin)]
 
 
 _CALLERS = readme_callers()
@@ -297,6 +297,21 @@ def test_a_readme_caller_uses_the_events_and_names_the_workflow_defines(
     assert f'/{WORKFLOW_PATH}@' in job['uses']
     assert job.get('with', {}).keys() <= interface['inputs'].keys()
     assert job.get('secrets', {}).keys() <= interface['secrets'].keys()
+
+
+def test_this_repository_calls_the_workflow_as_the_readme_shows() -> None:
+    """Its own runs then test the caller that others copy, apart from the pin."""
+    path = ROOT / '.github' / 'workflows' / 'self-automerge.yml'
+    own = load_yaml(path.read_text(encoding='utf-8'))
+    [shown] = [
+        caller for caller in _CALLERS if 'secrets' in caller['jobs']['bot-automerge']
+    ]
+    pinned = own['jobs']['bot-automerge']['uses']
+    placeholder = shown['jobs']['bot-automerge']['uses']
+    own['jobs']['bot-automerge']['uses'] = placeholder
+
+    assert pinned.partition('@')[0] == placeholder.partition('@')[0]
+    assert own == shown
 
 
 def test_the_readme_lists_every_input_and_secret() -> None:
