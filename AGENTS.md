@@ -7,6 +7,8 @@ This repository is one public reusable GitHub Actions workflow, `.github/workflo
 - `.github/workflows/bot-automerge.yml`: the workflow. The `automerge` job checks, approves, and merges a bot's pull request. The `disarm` job turns auto-merge off when the kill-switch label is added.
 - `tests/`: the tests. `harness.py` runs a step's own `run:` body under bash, `fake_gh.py` stands in for `gh`, and `repos.py` builds throwaway git repositories. git and jq are the real ones.
 - `.github/workflows/ci.yml`: pre-commit and pytest.
+- `.github/workflows/pr-checks.yml`: checks each pull request's title and description with `michen00/pr-checks`. `.github/workflows/pr-checks-comment.yml` posts the findings as one comment on the pull request.
+- `.github/workflows/sync-template.yml`: opens a pull request when `michen00/template` changes a config file that the two share. Change those files there, not here.
 
 ## Commands
 

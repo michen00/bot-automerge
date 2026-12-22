@@ -17,6 +17,7 @@
 - [Security](#security)
 - [Limitations](#limitations)
 - [Alternatives](#alternatives)
+- [Documentation](#documentation-)
 
 ## Usage
 
@@ -155,3 +156,11 @@ Many repositories need less than this:
 - [Renovate](https://docs.renovatebot.com/key-concepts/automerge/) can merge its own pull requests.
 
 This workflow is for repositories that merge their default branch into open bot pull requests, that trust more than one bot, or that want to know who pushed every commit before it merges.
+
+## Documentation [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/michen00/bot-automerge)
+
+- [Releases](https://github.com/michen00/bot-automerge/releases): each version's notes
+- [SECURITY.md](SECURITY.md): supported versions, reporting a vulnerability privately, and guidance for workflows that call this one
+- [CONTRIBUTING.md](CONTRIBUTING.md): setup, checks, and commits and pull requests
+- [RELEASING.md](RELEASING.md): choosing the version, cutting a release, and how callers pin one
+- [Code of conduct](https://github.com/michen00/.github/blob/main/CODE_OF_CONDUCT.md): what everyone taking part agrees to
