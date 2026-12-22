@@ -1,0 +1,657 @@
+---
+name: Bot auto-merge (reusable)
+
+# Approves a trusted bot's pull request and squash-merges it once CI passes: it arms
+# auto-merge or, with `wait-for-checks`, waits for the checks and merges directly. The
+# disarm job turns auto-merge off when a pull request gets the kill-switch label.
+#
+# Callers run this on `pull_request_target`, with a write token and the App key, so no
+# step may check out or run pull request code.
+
+on:
+  workflow_call:
+    inputs:
+      trusted-bots:
+        description: >-
+          JSON array of the bot logins whose pull requests may merge. Dependabot's need a
+          readable update type; any other listed bot's are eligible as they are.
+        type: string
+        default: '["dependabot[bot]"]'
+      required-checks:
+        description: >-
+          Checks the base branch must require before auto-merge is armed, one per line.
+          Empty means at least one check of any name.
+        type: string
+        default: ''
+      wait-for-checks:
+        description: >-
+          Wait for every other check on the head commit and then merge directly, for a base
+          branch that requires no checks.
+        type: boolean
+        default: false
+      kill-switch-label:
+        description: The label that keeps a pull request from being merged automatically.
+        type: string
+        default: do not auto-merge
+      app-client-id:
+        description: >-
+          Client ID of the GitHub App to merge as. Without an App, the merge is made with
+          `GITHUB_TOKEN` and starts no other workflow.
+        type: string
+        default: ''
+    secrets:
+      app-private-key:
+        description: Private key of the GitHub App that `app-client-id` names.
+        required: false
+
+permissions: {}
+
+jobs:
+  automerge:
+    name: Auto-merge
+    # The author, not `github.actor`: a catch-up push makes its pusher the actor.
+    if: >-
+      github.event.pull_request.state == 'open' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(fromJSON(inputs.trusted-bots), github.event.pull_request.user.login) &&
+      !contains(github.event.pull_request.labels.*.name, inputs.kill-switch-label)
+    runs-on: ubuntu-latest
+    # With `wait-for-checks`, longer than that step's SETTLE_SECONDS + MAX_WAIT_SECONDS
+    # plus the steps before it.
+    timeout-minutes: ${{ inputs.wait-for-checks && 35 || 10 }}
+    # On the job, not the workflow, so that no run of this job can cancel the disarm job.
+    concurrency:
+      group: bot-automerge-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    # The three read scopes are for `gh pr checks` in the wait step. A caller that grants
+    # less than this fails to start.
+    permissions:
+      actions: read
+      checks: read
+      contents: write
+      pull-requests: write
+      statuses: read
+    env:
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+      KILL_SWITCH: ${{ inputs.kill-switch-label }}
+    steps:
+      - name: Check how this workflow was called
+        env:
+          EVENT: ${{ github.event_name }}
+          TRUSTED_BOTS: ${{ inputs.trusted-bots }}
+          REQUIRED_CHECKS: ${{ inputs.required-checks }}
+          WAIT: ${{ inputs.wait-for-checks }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != pull_request_target ]; then
+            echo "::error::call this workflow on pull_request_target, not ${EVENT}, which" \
+                 "would run the pull request's own copy of the caller."
+            exit 1
+          fi
+          # `contains` matches substrings when it is given a string instead of an array,
+          # and only an App's login can end in `[bot]`.
+          if ! jq -e 'type == "array" and all(.[]; type == "string" and endswith("[bot]"))' \
+              <<< "$TRUSTED_BOTS" >/dev/null; then
+            echo "::error::trusted-bots must be a JSON array of logins that end in [bot]."
+            exit 1
+          fi
+          if [ -z "${KILL_SWITCH//[[:space:]]/}" ]; then
+            echo "::error::kill-switch-label must not be empty."
+            exit 1
+          fi
+          if [ "$WAIT" = true ] && [ -n "${REQUIRED_CHECKS//[[:space:]]/}" ]; then
+            echo "::error::set required-checks or wait-for-checks, not both."
+            exit 1
+          fi
+
+      # Auto-merge completes as whoever armed it, and a merge as `GITHUB_TOKEN` triggers
+      # no workflows, hence the App.
+      - name: Detect App credentials
+        id: creds
+        env:
+          APP_CLIENT_ID_VALUE: ${{ inputs.app-client-id }}
+          APP_KEY_VALUE: ${{ secrets.app-private-key }}
+        run: |
+          set -euo pipefail
+          if [ -n "$APP_CLIENT_ID_VALUE" ] && [ -n "$APP_KEY_VALUE" ]; then
+            echo "available=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "available=false" >>"$GITHUB_OUTPUT"
+            echo "::notice::No App credential on this run; merging under the default" \
+                 "token. The merge will fire no downstream push or closed event."
+          fi
+
+      - name: Mint an App token, if one is configured
+        id: app-token
+        if: steps.creds.outputs.available == 'true'
+        continue-on-error: true
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ inputs.app-client-id }}
+          private-key: ${{ secrets.app-private-key }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      # `continue-on-error` hides a failed mint.
+      - name: Report a mint that failed
+        if: >-
+          steps.creds.outputs.available == 'true' &&
+          (steps.app-token.outcome != 'success' || steps.app-token.outputs.token == '')
+        run: |
+          echo "::warning::App credentials are set but minting failed; falling back to" \
+               "the default token. The merge still works; downstream triggers will not."
+
+      - name: Fetch Dependabot metadata
+        id: meta
+        if: github.event.pull_request.user.login == 'dependabot[bot]'
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+
+      # Never the head, so nothing from the pull request runs. The next step fetches the
+      # head's commits as objects only, with the credentials this persists, which a private
+      # repository needs.
+      - name: Check out the default branch's history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Verify every commit was created by GitHub
+        id: provenance
+        env:
+          GH_TOKEN: ${{ github.token }}
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          EVENT_HEAD: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          # An author login comes from an email anyone can set, so the head is trusted
+          # only when GitHub created every commit, and:
+          # - a non-merge commit is by the pull request's author;
+          # - a merge is a clean merge of two parents or an admin's, since GitHub also
+          #   signs a conflict resolved by hand;
+          # - every commit that anyone but the author or an admin pushed, in any push
+          #   since the branch was created, is a clean merge of two parents, since
+          #   GitHub also signs whatever an App or `GITHUB_TOKEN` creates through its API.
+          # Every check reads the one head commit that a trusted verdict names in `head`.
+          # Fails closed: a failed query or fetch leaves `trusted` unset.
+          set -euo pipefail
+          head=$(gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}" --jq '.head.sha')
+          if ! [[ "$head" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]; then
+            echo "::error::could not read the PR's head commit; holding."
+            exit 1
+          fi
+          if [ "$head" != "$EVENT_HEAD" ]; then
+            echo "::warning::the head is no longer the one this event brought; holding."
+            echo "trusted=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          jq_rows='.[] | [
+            (if (.commit.verification.verified == true)
+                and (.commit.verification.reason == "valid")
+                and ((.committer.login // "") == "web-flow")
+                and ((.commit.verification.payload // "") | split("\n")
+                     | any(startswith("committer GitHub <noreply@github.com>")))
+             then "github" else "elsewhere" end),
+            (if (.parents | length) >= 2 then "merge" else "plain" end),
+            (.author.login // "<none>"),
+            .sha,
+            ([.parents[].sha] | join(" "))
+          ] | join("|")'
+          # The commits endpoint stops at 250 without an error.
+          total=$(gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}" --jq '.commits')
+          # On a non-integer, `-gt` errors, and `if` reads that as false.
+          if ! [[ "$total" =~ ^[0-9]+$ ]]; then
+            echo "::error::could not read the PR's commit count; holding."
+            exit 1
+          fi
+          if [ "$total" -gt 250 ]; then
+            echo "::warning::${total} commits exceeds the 250 this API returns; holding."
+            echo "trusted=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          rows=$(gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}/commits" --paginate --jq "$jq_rows")
+          seen=$(printf '%s\n' "$rows" | grep -c . || true)
+          if [ "$seen" -ne "$total" ]; then
+            echo "::warning::inspected ${seen} of ${total} commits; holding."
+            echo "trusted=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git fetch --no-tags origin "+refs/pull/${PR_NUMBER}/head:refs/remotes/pr/head"
+          # These differ when a push lands between the reads.
+          fetched=$(git rev-parse --verify 'refs/remotes/pr/head^{commit}')
+          listed=$(printf '%s\n' "$rows" | awk -F'|' 'NF { sha = $4 } END { print sha }')
+          if [ "$fetched" != "$head" ] || [ "$listed" != "$head" ]; then
+            echo "::warning::the head moved while it was being inspected; holding."
+            echo "trusted=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # Succeeds for a commit with exactly two parents whose tree is their clean merge.
+          mechanical() {
+            local sha=$1 first second extra clean
+            read -r first second extra <<< "$2"
+            if [ -z "$second" ] || [ -n "$extra" ]; then
+              return 1
+            fi
+            clean=$(git merge-tree --write-tree --no-messages "$first" "$second") || return 1
+            [ "$clean" = "$(git rev-parse --verify "${sha}^{tree}")" ]
+          }
+          # Succeeds if the repository reports `admin` for the login, asked once per login.
+          admins=' '
+          others=' '
+          admin() {
+            local login=$1 permission
+            if [ -z "$login" ] || [ "$login" = "<none>" ]; then
+              return 1
+            fi
+            case $admins in *" $login "*) return 0 ;; esac
+            case $others in *" $login "*) return 1 ;; esac
+            permission=$(gh api "repos/${GH_REPO}/collaborators/${login}/permission" \
+              --jq .permission) || permission=unknown
+            if [ "$permission" = admin ]; then
+              admins="${admins}${login} "
+              return 0
+            fi
+            others="${others}${login} "
+            return 1
+          }
+          rejected=0
+          while IFS='|' read -r origin kind commit_author sha parents; do
+            [ -z "$origin" ] && continue
+            if [ "$origin" != "github" ]; then
+              echo "::warning::a commit was not created by GitHub; holding."
+              rejected=$((rejected + 1))
+            elif [ "$kind" != "merge" ] && [ "$commit_author" != "$AUTHOR" ]; then
+              echo "::warning::non-merge commit authored by ${commit_author}; holding."
+              rejected=$((rejected + 1))
+            elif [ "$kind" = "merge" ] && ! mechanical "$sha" "$parents" &&
+                 ! admin "$commit_author"; then
+              echo "::warning::merge ${sha} by ${commit_author} is neither a clean merge" \
+                   "of two parents nor an admin's; holding."
+              rejected=$((rejected + 1))
+            fi
+          done <<< "$rows"
+          # A held push's commits stay in the branch, so the push that started this run
+          # cannot vouch for the branch alone.
+          #
+          # GitHub can take over a minute to list a push here, and nothing reruns a hold.
+          for attempt in 1 2 3 4 5 6 7 8; do
+            pushes=$(gh api -X GET "repos/${GH_REPO}/activity" -f ref="refs/heads/${HEAD_REF}" \
+              -f direction=desc -F per_page=100 --paginate \
+              --jq '.[] | [.activity_type, (.actor.login // "<none>"), .before, .after]
+                | join("|")')
+            newest=${pushes%%$'\n'*}
+            [ "${newest##*|}" = "$head" ] && break
+            if [ "$attempt" -lt 8 ]; then
+              sleep 15
+            fi
+          done
+          if [ "${newest##*|}" != "$head" ]; then
+            echo "::warning::the branch's push history does not reach its head; holding."
+            echo "trusted=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # `^HEAD` leaves out the default branch's commits, which a catch-up brings in
+          # but did not write. Assigned, so a failed listing fails the step.
+          in_branch=$(git rev-list "$head" '^HEAD')
+          end=''
+          expected=$head
+          while IFS='|' read -r change pusher before after; do
+            [ -z "$change" ] && continue
+            if [ "$after" != "$expected" ]; then
+              echo "::warning::the branch's push history skips a change; holding."
+              rejected=$((rejected + 1))
+              end=gap
+              break
+            fi
+            expected=$before
+            if [ "$pusher" != "$AUTHOR" ] && ! admin "$pusher"; then
+              case $change in
+                push | force_push) range=("$after" "^${before}") ;;
+                branch_creation) range=("$after") ;;
+                *) range=() ;;
+              esac
+              if [ "${#range[@]}" -eq 0 ]; then
+                echo "::warning::${pusher} changed the branch by ${change}; holding."
+                rejected=$((rejected + 1))
+              else
+                for commit in "${range[@]}"; do
+                  commit=${commit#^}
+                  if ! [[ "$commit" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]; then
+                    echo "::error::the push history names no commit; holding."
+                    exit 1
+                  fi
+                  git cat-file -e "${commit}^{commit}" 2>/dev/null ||
+                    git fetch -q --no-tags origin "$commit"
+                done
+                added=$(git rev-list --parents "${range[@]}" '^HEAD')
+                while read -r sha parents; do
+                  [ -z "$sha" ] && continue
+                  grep -qxF "$sha" <<< "$in_branch" || continue
+                  if ! mechanical "$sha" "$parents"; then
+                    echo "::warning::${pusher} pushed ${sha}, which is not a clean merge" \
+                         "of two parents; holding."
+                    rejected=$((rejected + 1))
+                  fi
+                done <<< "$added"
+              fi
+            fi
+            if [ "$change" = branch_creation ]; then
+              end=creation
+              break
+            fi
+          done <<< "$pushes"
+          if [ -z "$end" ]; then
+            echo "::warning::the branch's push history does not reach its creation;" \
+                 "holding."
+            rejected=$((rejected + 1))
+          fi
+          if [ "$rejected" -ne 0 ]; then
+            echo "trusted=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "trusted=true" >>"$GITHUB_OUTPUT"
+            echo "head=${head}" >>"$GITHUB_OUTPUT"
+          fi
+
+      - name: Decide eligibility
+        id: eligible
+        if: steps.provenance.outputs.trusted == 'true'
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          CALLER_REF: ${{ github.workflow_ref }}
+          PIN: /.github/workflows/bot-automerge.yml@
+          VERIFIED_HEAD: ${{ steps.provenance.outputs.head }}
+          UPDATE_TYPE: ${{ steps.meta.outputs.update-type }}
+          ECOSYSTEM: ${{ steps.meta.outputs.package-ecosystem }}
+        run: |
+          set -euo pipefail
+          # A pull request that changes the calling workflow, such as a bump of the version
+          # it pins, waits for a person: the old version would approve its replacement.
+          caller=${CALLER_REF#"${GH_REPO}/"}
+          caller=${caller%%@refs/heads/*}
+          text=$(git show "HEAD:${caller}")
+          # Without the pin here, the caller reaches this workflow through another file.
+          if ! grep -qF -- "$PIN" <<< "$text"; then
+            echo "::error::${caller} does not itself call <owner>/<repository>${PIN}<commit>," \
+                 "so a change to the pin would go unseen; holding."
+            exit 1
+          fi
+          base=$(git merge-base "refs/remotes/origin/${BASE_REF}" "$VERIFIED_HEAD")
+          status=0
+          git --literal-pathspecs diff --quiet "$base" "$VERIFIED_HEAD" -- "$caller" ||
+            status=$?
+          if [ "$status" -eq 1 ]; then
+            echo "::warning::this changes ${caller}, which runs this workflow; holding for" \
+                 "a human."
+            echo "should_merge=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          elif [ "$status" -ne 0 ]; then
+            echo "::error::could not compare ${caller} with the base branch's; holding."
+            exit 1
+          fi
+          if [ "$AUTHOR" != "dependabot[bot]" ]; then
+            echo "::notice::${AUTHOR} is trusted; eligible."
+            echo "should_merge=true" >>"$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$UPDATE_TYPE" in
+            version-update:semver-patch | version-update:semver-minor | \
+            version-update:semver-major)
+              echo "::notice::${ECOSYSTEM:-unknown} ${UPDATE_TYPE}; eligible on green CI."
+              echo "should_merge=true" >>"$GITHUB_OUTPUT"
+              ;;
+            *)
+              echo "::warning::${ECOSYSTEM:-unknown} update of" \
+                   "${UPDATE_TYPE:-unknown type}; holding for a human."
+              echo "should_merge=false" >>"$GITHUB_OUTPUT"
+              ;;
+          esac
+
+      # Auto-merge waits only for the checks the base branch requires, so with none
+      # required it would merge before CI reports. A ruleset or branch protection can
+      # require one.
+      - name: Hold unless the base branch requires CI
+        id: ci-required
+        if: steps.eligible.outputs.should_merge == 'true' && !inputs.wait-for-checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          EXPECTED: ${{ inputs.required-checks }}
+        run: |
+          # Assigned under `set -e`, so a failed read fails the step rather than reading
+          # as no required check, and nothing is armed.
+          set -euo pipefail
+          from_rulesets=$(gh api --paginate "repos/${GH_REPO}/rules/branches/${BASE_REF}" \
+            --jq '.[] | select(.type == "required_status_checks")
+              | .parameters.required_status_checks[].context')
+          from_protection=$(gh api "repos/${GH_REPO}/branches/${BASE_REF}" \
+            --jq '.protection.required_status_checks.contexts // [] | .[]')
+          required=$(printf '%s\n%s\n' "$from_rulesets" "$from_protection")
+          if [ -z "${EXPECTED//[[:space:]]/}" ]; then
+            if [ -z "${required//[[:space:]]/}" ]; then
+              echo "::warning::${BASE_REF} requires no status check, so auto-merge would" \
+                   "not wait for CI; holding for a human."
+              echo "required=false" >>"$GITHUB_OUTPUT"
+            else
+              echo "required=true" >>"$GITHUB_OUTPUT"
+            fi
+            exit 0
+          fi
+          held=false
+          while IFS= read -r check; do
+            # Trims spaces and a CR, which a value edited on Windows can carry.
+            check="${check#"${check%%[![:space:]]*}"}"
+            check="${check%"${check##*[![:space:]]}"}"
+            if [ -n "$check" ] && ! grep -qxF -- "$check" <<< "$required"; then
+              echo "::warning::${BASE_REF} does not require ${check}, so auto-merge would" \
+                   "not wait for it; holding for a human."
+              held=true
+            fi
+          done <<< "$EXPECTED"
+          if [ "$held" = true ]; then
+            echo "required=false" >>"$GITHUB_OUTPUT"
+          else
+            echo "required=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      # SELF, the caller's workflow name, leaves out this run and the check runs of the
+      # runs it canceled. Other workflows' checks take seconds to register, and before
+      # then an empty list looks like a repository without CI, hence the settle delay.
+      # Every decline passes the run, since a failed check is already red on the pull
+      # request and the next event tries again.
+      - name: Wait for checks
+        id: checks
+        if: steps.eligible.outputs.should_merge == 'true' && inputs.wait-for-checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SELF: ${{ github.workflow }}
+          VERIFIED_HEAD: ${{ steps.provenance.outputs.head }}
+          SETTLE_SECONDS: '60'
+          POLL_SECONDS: '15'
+          MAX_WAIT_SECONDS: '1500'
+        run: |
+          set -euo pipefail
+          decline() {
+            echo "::warning::$1 Not merging."
+            echo "passed=false" >>"$GITHUB_OUTPUT"
+            exit 0
+          }
+          echo "Letting other workflows' checks register (${SETTLE_SECONDS}s)."
+          sleep "$SETTLE_SECONDS"
+          deadline=$((SECONDS + MAX_WAIT_SECONDS))
+          while :; do
+            # With `--json`, failed and pending checks still exit 0, so only a failed query
+            # ends the step here.
+            all=$(gh pr checks "$PR_NUMBER" --json name,bucket,workflow)
+            others=$(jq -c --arg self "$SELF" 'map(select(.workflow != $self))' <<< "$all")
+            count() { jq --arg b "$1" 'map(select(.bucket == $b)) | length' <<< "$others"; }
+            if [ "$(jq length <<< "$others")" -eq 0 ]; then
+              decline "No check ran besides '${SELF}'."
+            fi
+            failed=$(($(count fail) + $(count cancel)))
+            if [ "$failed" -gt 0 ]; then
+              jq -r '.[] | select(.bucket == "fail" or .bucket == "cancel")
+                | "  \(.bucket)\t\(.name)"' <<< "$others"
+              decline "${failed} check(s) did not pass."
+            fi
+            pending=$(count pending)
+            if [ "$pending" -eq 0 ]; then
+              passed=$(count pass)
+              # A path filter can skip every check, which shows nothing about the head.
+              if [ "$passed" -eq 0 ]; then
+                decline "Every check was skipped."
+              fi
+              # `gh pr checks` reads the current head's checks, not the verified head's.
+              current=$(gh pr view "$PR_NUMBER" --json headRefOid --jq .headRefOid)
+              if [ "$current" != "$VERIFIED_HEAD" ]; then
+                decline "The head moved off the verified commit."
+              fi
+              echo "::notice::${passed} check(s) passed."
+              echo "passed=true" >>"$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              decline "Timed out with ${pending} check(s) pending."
+            fi
+            echo "Waiting for ${pending} pending check(s)."
+            sleep "$POLL_SECONDS"
+          done
+
+      # A label applied during this run is not in the payload, and the disarm job may have
+      # finished already.
+      - name: Re-check the kill switch, then approve and merge
+        id: merge
+        if: >-
+          steps.ci-required.outputs.required == 'true' ||
+          steps.checks.outputs.passed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MERGE_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          VERIFIED_HEAD: ${{ steps.provenance.outputs.head }}
+          WAITED: ${{ inputs.wait-for-checks }}
+        run: |
+          # Assigned under `set -e`, so a failed query does not read as no label.
+          set -euo pipefail
+          if ! [[ "$VERIFIED_HEAD" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]; then
+            echo "::error::no verified head commit to approve; not merging."
+            exit 1
+          fi
+          labels=$(gh pr view "$PR_NUMBER" --json labels --jq '.labels[].name')
+          # Case-insensitive, as GitHub compares label names.
+          if grep -qixF -- "$KILL_SWITCH" <<< "$labels"; then
+            echo "::warning::${KILL_SWITCH} applied since this run started; not merging."
+            exit 0
+          fi
+          # Approves and merges in one step, since nothing withdraws an approval. The
+          # approval is github-actions', not the App's: a catch-up pushes as the App, and a
+          # ruleset can discount the last pusher's approval. Both name the verified head,
+          # so a later push leaves the approval stale and the merge refused.
+          decision=$(gh pr view "$PR_NUMBER" --json reviewDecision --jq .reviewDecision)
+          if [ "$decision" = "APPROVED" ]; then
+            echo "::notice::Already approved."
+          else
+            gh api -X POST "repos/${GH_REPO}/pulls/${PR_NUMBER}/reviews" \
+              -f event=APPROVE -f commit_id="$VERIFIED_HEAD" >/dev/null ||
+              echo "::warning::approval refused; a required review needs a person."
+          fi
+          if [ "$WAITED" = true ]; then
+            GH_TOKEN="$MERGE_TOKEN" gh pr merge --squash \
+              --match-head-commit "$VERIFIED_HEAD" "$PR_NUMBER"
+          else
+            GH_TOKEN="$MERGE_TOKEN" gh pr merge --auto --squash \
+              --match-head-commit "$VERIFIED_HEAD" "$PR_NUMBER"
+            echo "armed=true" >>"$GITHUB_OUTPUT"
+          fi
+
+      # Turns auto-merge off, whoever armed it, unless this run armed its verified head and
+      # then finds no kill switch, or held that head for a person on eligibility, who may
+      # have armed it. On `always()`, since a later event's run cancels this one. The label
+      # is read again because a disarm job can finish before the arming.
+      - name: Disarm auto-merge unless this run armed it or held it
+        if: >-
+          always() &&
+          !(steps.provenance.outputs.trusted == 'true' &&
+          steps.eligible.outputs.should_merge == 'false')
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token || github.token }}
+          ARMED_HERE: ${{ steps.merge.outputs.armed }}
+        run: |
+          set -euo pipefail
+          reason="this run did not arm a head it vouched for"
+          if [ "$ARMED_HERE" = true ]; then
+            # Fails closed: only a read that finds no such label leaves auto-merge on.
+            if ! labels=$(gh pr view "$PR_NUMBER" --json labels --jq '.labels[].name'); then
+              reason="the labels could not be read after arming"
+            elif grep -qixF -- "$KILL_SWITCH" <<< "$labels"; then
+              reason="${KILL_SWITCH} is set"
+            else
+              exit 0
+            fi
+          fi
+          # Anything short of a confirmed "off" disables again.
+          for attempt in 1 2 3 4; do
+            armed=$(gh pr view "$PR_NUMBER" --json autoMergeRequest \
+              --jq '.autoMergeRequest != null') || armed=unknown
+            if [ "$armed" = false ]; then
+              exit 0
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "::error::could not confirm auto-merge is off (${reason}); run" \
+                   "gh pr merge --disable-auto ${PR_NUMBER}."
+              exit 1
+            fi
+            if gh pr merge --disable-auto "$PR_NUMBER"; then
+              echo "::warning::auto-merge disarmed: ${reason}."
+            else
+              sleep 5
+            fi
+          done
+
+  # The label alone does not stop an armed merge. No author, fork, or branch condition, so
+  # the switch reaches every pull request that auto-merge can be armed on.
+  disarm:
+    name: Disarm
+    if: >-
+      github.event.action == 'labeled' &&
+      github.event.label.name == inputs.kill-switch-label
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: >-
+        bot-automerge-disarm-${{ github.event.pull_request.number }}-${{
+        github.event.label.name }}
+      cancel-in-progress: false
+    # GitHub refuses to disable auto-merge without `contents: write`.
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR_NUMBER: ${{ github.event.pull_request.number }}
+    steps:
+      - name: Disarm auto-merge
+        run: |
+          set -euo pipefail
+          # An unreadable state falls through to the loop.
+          state=$(gh pr view "$PR_NUMBER" --json state --jq .state) || state=unknown
+          if [ "$state" = CLOSED ] || [ "$state" = MERGED ]; then
+            echo "::notice::the pull request is ${state}; nothing to disarm."
+            exit 0
+          fi
+          # Fails closed: anything short of a confirmed "off" disables again.
+          for attempt in 1 2 3 4; do
+            armed=$(gh pr view "$PR_NUMBER" --json autoMergeRequest \
+              --jq '.autoMergeRequest != null') || armed=unknown
+            if [ "$armed" = false ]; then
+              echo "::notice::auto-merge is off."
+              exit 0
+            fi
+            if [ "$attempt" -eq 4 ]; then
+              echo "::error::could not confirm auto-merge is off; run" \
+                   "gh pr merge --disable-auto ${PR_NUMBER}."
+              exit 1
+            fi
+            gh pr merge --disable-auto "$PR_NUMBER" || sleep 5
+          done

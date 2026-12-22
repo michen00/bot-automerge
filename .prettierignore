@@ -1,0 +1,5 @@
+# Prettier pads Markdown tables to align their columns, and
+# `table-column-style: compact` in .markdownlint.yml strips the padding, so each
+# hook would undo the other. Editors' Prettier integrations read this file, but
+# not the Prettier hook's `types_or`.
+*.md
