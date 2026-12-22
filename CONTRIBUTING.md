@@ -30,8 +30,8 @@ The tests run each step's script as the workflow has it, under bash, against a s
 
 ## Commits and pull requests
 
-Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): subject`, with the scope optional, a lowercase subject, and at most 50 characters. gitlint checks each message once the hooks are installed. A pull request title should follow the same rules. The PR checks workflow checks the title and the description and posts what it finds as one comment on the pull request.
+Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/): `type(scope): subject`, with the scope optional and a lowercase subject, in a first line of at most 50 characters. gitlint checks each message once the hooks are installed. A pull request title should follow the same rules. Two workflows check the title and description and post the findings as one comment.
 
 `.github/workflows/sync-template.yml` lists the config files that this repository keeps identical to [michen00/template](https://github.com/michen00/template). Propose a change to one of them there.
 
-Prose in documentation, comments, and messages uses American spelling, the serial comma, and absolute dates such as 2026-06-11. Workflow examples use a `<full-commit-sha>` placeholder, because Dependabot updates no Markdown file.
+Prose in documentation, comments, and messages uses American spelling, the serial comma, "pull request" without a hyphen even as a modifier, and absolute dates such as 2026-06-11. Workflow examples use a `<full-commit-sha>` placeholder, because Dependabot updates no Markdown file.
