@@ -208,6 +208,32 @@ def test_nothing_from_the_pull_request_is_checked_out() -> None:
     assert not [action for action in uses if action.startswith('./')]
 
 
+def test_no_script_checks_out_the_pull_request() -> None:
+    """The scripts use only the `git` and `gh` commands listed here.
+
+    Add one only if it cannot write the pull request's files to disk.
+    """
+    scripts = '\n'.join(candidate.get('run', '') for candidate in _ALL_STEPS)
+    code = re.sub(r'^\s*#.*$', '', scripts, flags=re.MULTILINE)
+
+    assert set(re.findall(r'\bgit(?:\s+-\S+)*\s+(\S+)', code)) == {
+        'cat-file',
+        'diff',
+        'fetch',
+        'merge-base',
+        'merge-tree',
+        'rev-list',
+        'rev-parse',
+        'show',
+    }
+    assert set(re.findall(r'\bgh\s+(?:pr\s+)?(\S+)', code)) == {
+        'api',
+        'checks',
+        'merge',
+        'view',
+    }
+
+
 def test_the_wait_fits_in_the_jobs_timeout() -> None:
     """A job killed at its timeout merges nothing and reports nothing."""
     wait = step('Wait for checks')['env']
