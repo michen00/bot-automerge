@@ -19,7 +19,7 @@ jobs:
       pull-requests: write
       statuses: read
     # yamllint disable-line rule:line-length
-    uses: michen00/bot-automerge/.github/workflows/bot-automerge.yml@4e3e2f4a91fc95dcd0b8609e09a1b3e1499f8f77 # unreleased
+    uses: michen00/bot-automerge/.github/workflows/bot-automerge.yml@6cdf6c1b323c9415dcdae400c0599692cf19e517 # v0.1.0
     with:
       app-client-id: ${{ vars.APP_CLIENT_ID }}
     secrets:

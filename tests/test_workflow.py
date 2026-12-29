@@ -258,9 +258,8 @@ def test_every_action_is_pinned_to_a_commit(path: Path) -> None:
     """A tag can move, and these actions run beside the App key."""
     pins = re.findall(r'uses: (\S+@.*)', path.read_text(encoding='utf-8'))
     released = r'\S+@[0-9a-f]{40} # v[\d.]+'
-    own = r'michen00/bot-automerge/\S+@[0-9a-f]{40} # unreleased'
 
-    assert not [pin for pin in pins if not re.fullmatch(f'{released}|{own}', pin)]
+    assert not [pin for pin in pins if not re.fullmatch(released, pin)]
 
 
 _CALLERS = readme_callers()
