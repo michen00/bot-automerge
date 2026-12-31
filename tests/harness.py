@@ -11,6 +11,7 @@ import re
 import shlex
 import subprocess
 import sys
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -42,7 +43,7 @@ def steps(job: str = 'automerge') -> list[dict[str, Any]]:
 
 def step(name: str, job: str = 'automerge') -> dict[str, Any]:
     """Return the one step of a job with this name."""
-    [found] = [candidate for candidate in steps(job) if candidate['name'] == name]
+    [found] = (candidate for candidate in steps(job) if candidate['name'] == name)
     return found
 
 
@@ -92,7 +93,7 @@ class Run:
 
     def call(self, name: str) -> dict[str, Any]:
         """Return the one call of this name."""
-        [found] = [call for call in self.calls if call['name'] == name]
+        [found] = (call for call in self.calls if call['name'] == name)
         return found
 
 
@@ -132,7 +133,7 @@ def _lines(path: Path) -> list[str]:
 
 
 def run_step(
-    target: dict[str, Any],
+    target: Mapping[str, Any],
     tmp_path: Path,
     state: State | None = None,
     *,

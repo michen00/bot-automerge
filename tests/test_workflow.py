@@ -4,6 +4,7 @@ Each pins a property that a later edit could remove without any other test faili
 """
 
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -23,10 +24,10 @@ from tests.harness import (
     steps,
 )
 
-_WORKFLOWS = sorted((ROOT / '.github' / 'workflows').glob('*.y*ml'))
+_WORKFLOWS = tuple(sorted((ROOT / '.github' / 'workflows').glob('*.y*ml')))
 _JOB = WORKFLOW['jobs']['automerge']
 _CHECK = step('Check how this workflow was called')
-_ALL_STEPS = [*steps('automerge'), *steps('disarm')]
+_ALL_STEPS = (*steps('automerge'), *steps('disarm'))
 
 
 def _call(tmp_path: Path, **inputs: str) -> Run:
@@ -47,7 +48,7 @@ def _call(tmp_path: Path, **inputs: str) -> Run:
     ({}, {'REQUIRED_CHECKS': 'lint'}, {'WAIT': 'true'}, {'TRUSTED_BOTS': '[]'}),
     ids=['default', 'required-checks', 'wait-for-checks', 'no-bots'],
 )
-def test_a_well_formed_call_passes(tmp_path: Path, inputs: dict[str, str]) -> None:
+def test_a_well_formed_call_passes(tmp_path: Path, inputs: Mapping[str, str]) -> None:
     """Each documented way to call the workflow is accepted."""
     run = _call(tmp_path, **inputs)
 
@@ -68,7 +69,7 @@ def test_a_well_formed_call_passes(tmp_path: Path, inputs: dict[str, str]) -> No
     ids=['event', 'string', 'object', 'person', 'not-json', 'no-label', 'both-modes'],
 )
 def test_a_malformed_call_fails(
-    tmp_path: Path, inputs: dict[str, str], reason: str
+    tmp_path: Path, inputs: Mapping[str, str], reason: str
 ) -> None:
     """Each mistake that would weaken a guard fails the run instead."""
     run = _call(tmp_path, **inputs)
@@ -114,7 +115,7 @@ def test_no_run_can_cancel_a_disarm() -> None:
 
 def test_each_step_waits_for_the_verdict_before_it() -> None:
     """A verdict that was never written, as after a failed step, stops the chain."""
-    names = [candidate['name'] for candidate in steps()]
+    names = (candidate['name'] for candidate in steps())
     chain = {
         'Decide eligibility': "steps.provenance.outputs.trusted == 'true'",
         'Hold unless the base branch requires CI and fresh approval': (
@@ -153,7 +154,7 @@ def test_the_last_step_runs_unless_this_run_held_a_trusted_head() -> None:
 def test_only_the_token_action_receives_the_app_key() -> None:
     """Besides that action's input, the workflow asks only whether the key is set."""
     key = '${{ secrets.app-private-key }}'
-    [receiver] = [candidate for candidate in _ALL_STEPS if key in str(candidate)]
+    [receiver] = (candidate for candidate in _ALL_STEPS if key in str(candidate))
     source = WORKFLOW_PATH.read_text(encoding='utf-8')
 
     assert re.findall(r'\$\{\{[^}]*\bsecrets\b[^}]*\}\}', source) == [
@@ -197,12 +198,12 @@ def test_the_approval_is_github_actions_and_the_merge_is_the_apps() -> None:
 
 def test_nothing_from_the_pull_request_is_checked_out() -> None:
     """The one checkout is of the default branch, and no step runs a local action."""
-    uses = [candidate['uses'] for candidate in _ALL_STEPS if 'uses' in candidate]
-    [checkout] = [
+    uses = (candidate['uses'] for candidate in _ALL_STEPS if 'uses' in candidate)
+    [checkout] = (
         candidate
         for candidate in _ALL_STEPS
         if candidate.get('uses', '').startswith('actions/checkout@')
-    ]
+    )
 
     assert checkout['with']['ref'] == '${{ github.event.repository.default_branch }}'
     assert not [action for action in uses if action.startswith('./')]
@@ -248,7 +249,7 @@ def test_the_wait_fits_in_the_jobs_timeout() -> None:
 def test_no_run_body_contains_an_expression(path: Path) -> None:
     """Actions would splice an expression into the script before the shell parses it."""
     jobs = load_yaml(path.read_text(encoding='utf-8'))['jobs'].values()
-    bodies = [body.get('run', '') for job in jobs for body in job.get('steps', [])]
+    bodies = (body.get('run', '') for job in jobs for body in job.get('steps', []))
 
     assert not [body for body in bodies if '${{' in body]
 
@@ -262,12 +263,12 @@ def test_every_action_is_pinned_to_a_commit(path: Path) -> None:
     assert not [pin for pin in pins if not re.fullmatch(released, pin)]
 
 
-_CALLERS = readme_callers()
+_CALLERS = tuple(readme_callers())
 
 
 @pytest.mark.parametrize('caller', _CALLERS)
 def test_a_readme_caller_grants_what_the_workflow_declares(
-    caller: dict[str, Any],
+    caller: Mapping[str, Any],
 ) -> None:
     """GitHub does not start a called job that asks for more than its caller grants."""
     [job] = caller['jobs'].values()
@@ -281,7 +282,7 @@ def test_a_readme_caller_grants_what_the_workflow_declares(
 
 @pytest.mark.parametrize('caller', _CALLERS)
 def test_a_readme_caller_uses_the_events_and_names_the_workflow_defines(
-    caller: dict[str, Any],
+    caller: Mapping[str, Any],
 ) -> None:
     """The examples are copied, so each must be a call this workflow accepts."""
     [job] = caller['jobs'].values()
@@ -302,9 +303,9 @@ def test_this_repository_calls_the_workflow_as_the_readme_shows() -> None:
     """Its own runs then test the caller that others copy, apart from the pin."""
     path = ROOT / '.github' / 'workflows' / 'self-automerge.yml'
     own = load_yaml(path.read_text(encoding='utf-8'))
-    [shown] = [
+    [shown] = (
         caller for caller in _CALLERS if 'secrets' in caller['jobs']['bot-automerge']
-    ]
+    )
     pinned = own['jobs']['bot-automerge']['uses']
     placeholder = shown['jobs']['bot-automerge']['uses']
     own['jobs']['bot-automerge']['uses'] = placeholder
@@ -319,5 +320,5 @@ def test_the_readme_lists_every_input_and_secret() -> None:
     interface = WORKFLOW['on']['workflow_call']
 
     assert _CALLERS
-    for name in [*interface['inputs'], *interface['secrets']]:
+    for name in (*interface['inputs'], *interface['secrets']):
         assert f'| `{name}` |' in readme, name
