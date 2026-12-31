@@ -6,7 +6,7 @@ name: Sync template files
 
 on:
   schedule:
-    - cron: '17 13 * * 2' # off the hour, when GitHub is likelier to delay runs
+    - cron: '17 13 * * 2' # not on the hour, since GitHub is likelier to delay runs then
   workflow_dispatch:
 
 permissions: {}

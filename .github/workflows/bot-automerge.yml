@@ -174,7 +174,8 @@ jobs:
           #   since the branch was created, is a clean merge of two parents, since
           #   GitHub also signs whatever an App or `GITHUB_TOKEN` creates through its API.
           # Every check reads the one head commit that a trusted verdict names in `head`.
-          # Fails closed: a failed query or fetch leaves `trusted` unset.
+          # Fails closed: a failed permission query counts as not an admin, and any other
+          # failed query or fetch leaves `trusted` unset.
           set -euo pipefail
           head=$(gh api "repos/${GH_REPO}/pulls/${PR_NUMBER}" --jq '.head.sha')
           if ! [[ "$head" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]; then
@@ -609,8 +610,8 @@ jobs:
               exit 0
             fi
           fi
-          # Anything short of a confirmed "off", or a person's arming of a held head,
-          # disables again.
+          # Disables again unless a read confirms "off" or finds a person's arming of a
+          # held head.
           for attempt in 1 2 3 4; do
             armed=$(gh pr view "$PR_NUMBER" --json autoMergeRequest \
               --jq '.autoMergeRequest | if . == null then "off"

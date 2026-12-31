@@ -137,7 +137,7 @@ def test_each_step_waits_for_the_verdict_before_it() -> None:
 def test_the_last_step_runs_unless_this_run_held_a_trusted_head() -> None:
     """On `always()`, a run that failed or was canceled before its verdict disarms too.
 
-    A held update stays as it is, since a person may have armed it.
+    On a held head, the step leaves a person's arming on and turns off an app's.
     """
     last = steps()[-1]
 

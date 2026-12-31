@@ -11,10 +11,11 @@ Read the commits since the last release from a caller's side, following [Semanti
 - Patch: a fix that keeps the interface (`fix`).
 
 ```sh
-git log --oneline "$(git describe --tags --abbrev=0)..origin/main"
+git fetch --tags origin
+git log --oneline "$(git describe --tags --abbrev=0 origin/main)..origin/main"
 ```
 
-An updated action inside the workflow reaches callers only through a release, so release those too.
+An updated action inside the workflow reaches callers only through a release, so release those too, as a patch if nothing else changed. The generated notes leave out `build` commits, so add the update to them by hand.
 
 ## Cut the release
 
