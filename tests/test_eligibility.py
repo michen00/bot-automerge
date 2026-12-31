@@ -52,7 +52,7 @@ def test_the_pin_the_step_looks_for_is_this_workflows_path() -> None:
     assert _STEP['env']['PIN'] == f'/{WORKFLOW_PATH}@'
 
 
-@pytest.mark.parametrize('size', ['patch', 'minor', 'major'])
+@pytest.mark.parametrize('size', ('patch', 'minor', 'major'))
 def test_a_dependabot_update_of_any_size_is_eligible(tmp_path: Path, size: str) -> None:
     """Majors merge on green CI too, as every size does."""
     repo = dependabot_branch(tmp_path)
@@ -63,7 +63,7 @@ def test_a_dependabot_update_of_any_size_is_eligible(tmp_path: Path, size: str) 
     assert run.outputs == {'should_merge': 'true'}
 
 
-@pytest.mark.parametrize('update_type', ['', 'version-update:something-new'])
+@pytest.mark.parametrize('update_type', ('', 'version-update:something-new'))
 def test_a_dependabot_update_of_unknown_size_is_held(
     tmp_path: Path, update_type: str
 ) -> None:
@@ -85,7 +85,7 @@ def test_another_trusted_bots_pull_request_needs_no_update_type(tmp_path: Path) 
     assert run.outputs == {'should_merge': 'true'}
 
 
-@pytest.mark.parametrize('author', [DEPENDABOT, 'pre-commit-ci[bot]'])
+@pytest.mark.parametrize('author', (DEPENDABOT, 'pre-commit-ci[bot]'))
 def test_a_bump_of_the_callers_own_pin_is_held(tmp_path: Path, author: str) -> None:
     """The version that runs would otherwise approve its own replacement."""
     repo = dependabot_branch(tmp_path)

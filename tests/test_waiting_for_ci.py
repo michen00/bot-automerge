@@ -67,7 +67,7 @@ def _gate(
 
 @pytest.mark.parametrize(
     ('rules', 'branch'),
-    [(_RULES_CI, _BRANCH_OPEN), ([_REVIEW_RULE], _BRANCH_LINT)],
+    ((_RULES_CI, _BRANCH_OPEN), ([_REVIEW_RULE], _BRANCH_LINT)),
     ids=['ruleset', 'branch-protection'],
 )
 def test_one_required_check_of_any_name_is_enough_by_default(
@@ -92,7 +92,7 @@ def test_a_base_branch_that_requires_no_check_holds(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     'review',
-    [[], [_review_rule(0, dismiss=True)], [_review_rule(1, dismiss=False)]],
+    ([], [_review_rule(0, dismiss=True)], [_review_rule(1, dismiss=False)]),
     ids=['no-rule', 'no-approval', 'approval-kept'],
 )
 def test_a_base_branch_that_keeps_old_approvals_holds(
@@ -134,7 +134,7 @@ def test_a_named_check_that_is_not_required_holds(tmp_path: Path) -> None:
     assert 'does not require lint' not in run.log
 
 
-@pytest.mark.parametrize('path', [_RULES, _BRANCH], ids=['rules', 'branch'])
+@pytest.mark.parametrize('path', (_RULES, _BRANCH), ids=['rules', 'branch'])
 def test_a_rule_read_that_fails_leaves_no_verdict(tmp_path: Path, path: str) -> None:
     """A refused read fails the step, so nothing is armed."""
     run = _gate(tmp_path, rules=_RULES_CI, branch=_BRANCH_LINT, fail=path)
@@ -197,14 +197,14 @@ def test_a_pending_check_is_waited_for(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ('checks', 'reason'),
-    [
+    (
         ([_check('lint', 'pass'), _check('test', 'fail')], '1 check(s) did not pass.'),
         ([_check('lint', 'pass'), _check('test', 'cancel')], 'did not pass.'),
         ([_check('test', 'fail'), _check('e2e', 'pending')], 'did not pass.'),
         ([_check('lint', 'skipping')], 'Every check was skipped.'),
         ([], "No check ran besides 'Bot auto-merge'."),
         ([_check('test', 'pending')], 'Timed out with 1 check(s) pending.'),
-    ],
+    ),
     ids=['failed', 'canceled', 'failed-early', 'all-skipped', 'none', 'timeout'],
 )
 def test_anything_but_green_checks_declines_and_passes_the_run(
@@ -219,7 +219,7 @@ def test_anything_but_green_checks_declines_and_passes_the_run(
     assert reason in run.log
 
 
-@pytest.mark.parametrize('bucket', ['pass', 'fail', 'skipping', 'pending'])
+@pytest.mark.parametrize('bucket', ('pass', 'fail', 'skipping', 'pending'))
 def test_checks_on_another_head_leave_no_verdict(tmp_path: Path, bucket: str) -> None:
     """A verdict would keep a person's auto-merge on for a head that nothing checked."""
     state = State(headRefOid='b' * 40)
@@ -231,8 +231,8 @@ def test_checks_on_another_head_leave_no_verdict(tmp_path: Path, bucket: str) ->
     assert 'The head moved off the verified commit.' in run.log
 
 
-@pytest.mark.parametrize('bucket', ['pass', 'fail'])
-@pytest.mark.parametrize('read', ['checks', 'view headRefOid'])
+@pytest.mark.parametrize('bucket', ('pass', 'fail'))
+@pytest.mark.parametrize('read', ('checks', 'view headRefOid'))
 def test_a_read_that_fails_leaves_no_verdict(
     tmp_path: Path, read: str, bucket: str
 ) -> None:

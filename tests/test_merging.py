@@ -41,7 +41,7 @@ def _merge(
     )
 
 
-@pytest.mark.parametrize('waited', [False, True], ids=['arm', 'merge'])
+@pytest.mark.parametrize('waited', (False, True), ids=['arm', 'merge'])
 def test_it_approves_as_github_actions_and_merges_as_the_app(
     tmp_path: Path, *, waited: bool
 ) -> None:
@@ -68,7 +68,7 @@ def test_only_arming_reports_that_auto_merge_is_on(tmp_path: Path) -> None:
     assert _merge(tmp_path / 'merge', waited=True).outputs == {}
 
 
-@pytest.mark.parametrize('label', [KILL_SWITCH, 'Do Not Auto-Merge'])
+@pytest.mark.parametrize('label', (KILL_SWITCH, 'Do Not Auto-Merge'))
 def test_the_kill_switch_stops_the_approval_and_the_merge(
     tmp_path: Path, label: str
 ) -> None:
@@ -150,13 +150,13 @@ def test_what_this_run_armed_stays_on_without_the_kill_switch(tmp_path: Path) ->
 
 @pytest.mark.parametrize(
     ('state', 'reason'),
-    [
+    (
         (State(armed=True, labels=['Do Not Auto-Merge']), f'{KILL_SWITCH} is set'),
         (
             State(armed=True, fail={'view labels': 1}),
             'the labels could not be read after arming',
         ),
-    ],
+    ),
     ids=['labeled', 'unreadable'],
 )
 def test_a_kill_switch_found_after_arming_disarms(
@@ -182,7 +182,7 @@ def test_a_run_that_armed_nothing_disarms_an_earlier_arm(tmp_path: Path) -> None
 
 @pytest.mark.parametrize(
     ('held', 'by_a_person', 'stays_on'),
-    [(True, True, True), (True, False, False), (False, True, False)],
+    ((True, True, True), (True, False, False), (False, True, False)),
     ids=['held-person', 'held-app', 'untrusted-person'],
 )
 def test_only_a_person_keeps_auto_merge_on_for_a_held_head(
@@ -213,8 +213,8 @@ def _run_off_switch(which: str, tmp_path: Path, state: State) -> Run:
     return run_step(_DISARM, tmp_path, state)
 
 
-@pytest.mark.parametrize('which', ['cleanup', 'disarm'])
-@pytest.mark.parametrize('call', [_OFF, 'disable'])
+@pytest.mark.parametrize('which', ('cleanup', 'disarm'))
+@pytest.mark.parametrize('call', (_OFF, 'disable'))
 def test_one_failed_call_does_not_leave_auto_merge_on(
     tmp_path: Path, which: str, call: str
 ) -> None:
@@ -226,8 +226,8 @@ def test_one_failed_call_does_not_leave_auto_merge_on(
     assert run.state['armed'] is False
 
 
-@pytest.mark.parametrize('which', ['cleanup', 'disarm'])
-@pytest.mark.parametrize('call', [_OFF, 'disable'])
+@pytest.mark.parametrize('which', ('cleanup', 'disarm'))
+@pytest.mark.parametrize('call', (_OFF, 'disable'))
 def test_auto_merge_that_cannot_be_confirmed_off_fails(
     tmp_path: Path, which: str, call: str
 ) -> None:
@@ -239,7 +239,7 @@ def test_auto_merge_that_cannot_be_confirmed_off_fails(
     assert '::error::could not confirm auto-merge is off' in run.log
 
 
-@pytest.mark.parametrize('state', ['CLOSED', 'MERGED'])
+@pytest.mark.parametrize('state', ('CLOSED', 'MERGED'))
 def test_a_label_on_a_finished_pull_request_does_nothing(
     tmp_path: Path, state: str
 ) -> None:
