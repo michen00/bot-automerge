@@ -180,11 +180,11 @@ def test_a_trusted_verdict_names_the_head_it_inspected(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     'change',
-    [
+    (
         {'verified': False, 'reason': 'unsigned', 'payload': None},
         {'reason': 'unverified_email'},
         {'payload': f'tree {_ZERO}\ncommitter someone <someone@example.invalid> 0'},
-    ],
+    ),
     ids=['unsigned', 'invalid-signature', 'other-committer-in-the-payload'],
 )
 def test_a_commit_whose_signature_is_not_githubs_holds(
@@ -200,7 +200,7 @@ def test_a_commit_whose_signature_is_not_githubs_holds(
     _assert_held(run, 'a commit was not created by GitHub; holding.')
 
 
-@pytest.mark.parametrize('committer', [{'login': 'contributor'}, None])
+@pytest.mark.parametrize('committer', ({'login': 'contributor'}, None))
 def test_a_commit_someone_else_committed_holds(
     tmp_path: Path, committer: dict[str, str] | None
 ) -> None:
@@ -224,7 +224,7 @@ def test_a_plain_commit_by_another_author_holds(tmp_path: Path) -> None:
     _assert_held(run, f'non-merge commit authored by {_ADMIN}; holding.')
 
 
-@pytest.mark.parametrize('merger', ['github-actions[bot]', _NON_ADMIN, _ADMIN])
+@pytest.mark.parametrize('merger', ('github-actions[bot]', _NON_ADMIN, _ADMIN))
 def test_a_clean_merge_keeps_the_pull_request_trusted(
     tmp_path: Path, merger: str
 ) -> None:
@@ -268,7 +268,7 @@ def test_an_admin_is_looked_up_once_for_several_merges(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ('merger', 'lookups'),
-    [(_NON_ADMIN, [_NON_ADMIN]), (_FLAKY, [_FLAKY]), (_NO_ACCOUNT, [])],
+    ((_NON_ADMIN, [_NON_ADMIN]), (_FLAKY, [_FLAKY]), (_NO_ACCOUNT, [])),
     ids=['non-admin', 'failed-lookup', 'no-account'],
 )
 def test_an_edited_merge_by_anyone_but_an_admin_holds(
@@ -303,7 +303,7 @@ def test_an_octopus_merge_by_a_non_admin_holds(tmp_path: Path) -> None:
     _assert_held(_verify(tmp_path, repo), _HELD_MERGE)
 
 
-@pytest.mark.parametrize('total', ['null', '3abc', ''])
+@pytest.mark.parametrize('total', ('null', '3abc', ''))
 def test_a_commit_count_that_is_not_an_integer_fails(
     tmp_path: Path, total: str
 ) -> None:
@@ -317,7 +317,7 @@ def test_a_commit_count_that_is_not_an_integer_fails(
 
 @pytest.mark.parametrize(
     ('total', 'reason'),
-    [(251, '251 commits exceeds the 250'), (2, 'inspected 1 of 2 commits')],
+    ((251, '251 commits exceeds the 250'), (2, 'inspected 1 of 2 commits')),
 )
 def test_a_listing_that_can_be_partial_holds(
     tmp_path: Path, total: int, reason: str
@@ -346,7 +346,7 @@ def test_a_head_this_event_did_not_bring_holds(tmp_path: Path) -> None:
     _assert_held(run, 'the head is no longer the one this event brought; holding.')
 
 
-@pytest.mark.parametrize('pusher', [_NON_ADMIN, _APP])
+@pytest.mark.parametrize('pusher', (_NON_ADMIN, _APP))
 def test_a_plain_commit_pushed_by_anyone_but_the_bot_or_an_admin_holds(
     tmp_path: Path, pusher: str
 ) -> None:
@@ -410,7 +410,7 @@ def test_a_held_push_stays_held_after_a_clean_push(tmp_path: Path) -> None:
     _assert_held(run, f'{_APP} pushed {smuggled}, which is not a clean merge')
 
 
-@pytest.mark.parametrize(('pusher', 'trusted'), [(_NON_ADMIN, False), (_ADMIN, True)])
+@pytest.mark.parametrize(('pusher', 'trusted'), ((_NON_ADMIN, False), (_ADMIN, True)))
 def test_a_merge_authored_as_an_admin_passes_only_when_an_admin_pushed_it(
     tmp_path: Path, pusher: str, *, trusted: bool
 ) -> None:
@@ -501,7 +501,7 @@ def test_a_push_history_that_does_not_reach_the_creation_holds(tmp_path: Path) -
 
 
 @pytest.mark.parametrize(
-    ('pusher', 'trusted'), [(_NON_ADMIN, False), (DEPENDABOT, True), (_ADMIN, True)]
+    ('pusher', 'trusted'), ((_NON_ADMIN, False), (DEPENDABOT, True), (_ADMIN, True))
 )
 def test_a_rewrite_passes_only_from_the_bot_or_an_admin(
     tmp_path: Path, pusher: str, *, trusted: bool

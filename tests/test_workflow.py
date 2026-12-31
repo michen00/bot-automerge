@@ -44,7 +44,7 @@ def _call(tmp_path: Path, **inputs: str) -> Run:
 
 @pytest.mark.parametrize(
     'inputs',
-    [{}, {'REQUIRED_CHECKS': 'lint'}, {'WAIT': 'true'}, {'TRUSTED_BOTS': '[]'}],
+    ({}, {'REQUIRED_CHECKS': 'lint'}, {'WAIT': 'true'}, {'TRUSTED_BOTS': '[]'}),
     ids=['default', 'required-checks', 'wait-for-checks', 'no-bots'],
 )
 def test_a_well_formed_call_passes(tmp_path: Path, inputs: dict[str, str]) -> None:
@@ -56,7 +56,7 @@ def test_a_well_formed_call_passes(tmp_path: Path, inputs: dict[str, str]) -> No
 
 @pytest.mark.parametrize(
     ('inputs', 'reason'),
-    [
+    (
         ({'EVENT': 'pull_request'}, 'call this workflow on pull_request_target'),
         ({'TRUSTED_BOTS': '"dependabot[bot]"'}, 'trusted-bots must be a JSON array'),
         ({'TRUSTED_BOTS': '{"a": "dependabot[bot]"}'}, 'must be a JSON array'),
@@ -64,7 +64,7 @@ def test_a_well_formed_call_passes(tmp_path: Path, inputs: dict[str, str]) -> No
         ({'TRUSTED_BOTS': 'dependabot[bot]'}, 'trusted-bots must be a JSON array'),
         ({'KILL_SWITCH': ' '}, 'kill-switch-label must not be empty'),
         ({'WAIT': 'true', 'REQUIRED_CHECKS': 'lint'}, 'not both'),
-    ],
+    ),
     ids=['event', 'string', 'object', 'person', 'not-json', 'no-label', 'both-modes'],
 )
 def test_a_malformed_call_fails(
@@ -166,7 +166,7 @@ def test_only_the_token_action_receives_the_app_key() -> None:
 
 @pytest.mark.parametrize(
     ('client_id', 'key_set', 'available'),
-    [('Iv1', 'true', 'true'), ('Iv1', 'false', 'false'), ('', 'true', 'false')],
+    (('Iv1', 'true', 'true'), ('Iv1', 'false', 'false'), ('', 'true', 'false')),
     ids=['both', 'no-key', 'no-client-id'],
 )
 def test_the_app_needs_its_client_id_and_its_key(
