@@ -1,8 +1,8 @@
 """Tests for the two steps that keep a merge waiting for CI.
 
-By default one step arms auto-merge only when the base branch requires CI and an
-approval that a push dismisses. With
-`wait-for-checks` another waits for the checks itself.
+By default, one step holds a pull request unless the base branch requires CI and an
+approval that a push dismisses. With `wait-for-checks`, another waits for the checks
+itself.
 """
 
 from collections.abc import Iterable, Sequence
@@ -108,7 +108,7 @@ def test_a_base_branch_that_keeps_old_approvals_holds(
 
 
 def test_named_checks_pass_when_every_one_is_required(tmp_path: Path) -> None:
-    """Blank lines, surrounding spaces and a CR from a Windows edit are ignored."""
+    """Blank lines, surrounding spaces, and a CR from a Windows edit are ignored."""
     run = _gate(
         tmp_path,
         rules=_RULES_CI,
@@ -211,7 +211,7 @@ def test_a_pending_check_is_waited_for(tmp_path: Path) -> None:
 def test_anything_but_green_checks_declines_and_passes_the_run(
     tmp_path: Path, checks: Iterable[dict[str, str]], reason: str
 ) -> None:
-    """A decline warns and leaves the run green; the check itself is already red."""
+    """A decline warns and leaves the run green."""
     run = _wait(tmp_path, [_OWN, *checks])
 
     assert run.returncode == 0, run.stderr
