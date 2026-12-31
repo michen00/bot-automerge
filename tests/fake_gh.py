@@ -70,8 +70,7 @@ def main() -> None:
     record = {'name': name, 'args': args, 'token': os.environ.get('GH_TOKEN', '')}
     with (STATE_DIR / 'calls.jsonl').open('a', encoding='utf-8') as log:
         log.write(f'{json.dumps(record)}\n')
-    failures = state['fail'].get(name, 0)
-    if failures:
+    if failures := state['fail'].get(name, 0):
         state['fail'][name] = failures - 1
     elif name == 'disable':
         state['armed'] = False
