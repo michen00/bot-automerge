@@ -4,6 +4,7 @@ Each pins a property that a later edit could remove without any other test faili
 """
 
 import re
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -23,10 +24,10 @@ from tests.harness import (
     steps,
 )
 
-_WORKFLOWS = sorted((ROOT / '.github' / 'workflows').glob('*.y*ml'))
+_WORKFLOWS = tuple(sorted((ROOT / '.github' / 'workflows').glob('*.y*ml')))
 _JOB = WORKFLOW['jobs']['automerge']
 _CHECK = step('Check how this workflow was called')
-_ALL_STEPS = [*steps('automerge'), *steps('disarm')]
+_ALL_STEPS = (*steps('automerge'), *steps('disarm'))
 
 
 def _call(tmp_path: Path, **inputs: str) -> Run:
@@ -47,7 +48,7 @@ def _call(tmp_path: Path, **inputs: str) -> Run:
     ({}, {'REQUIRED_CHECKS': 'lint'}, {'WAIT': 'true'}, {'TRUSTED_BOTS': '[]'}),
     ids=['default', 'required-checks', 'wait-for-checks', 'no-bots'],
 )
-def test_a_well_formed_call_passes(tmp_path: Path, inputs: dict[str, str]) -> None:
+def test_a_well_formed_call_passes(tmp_path: Path, inputs: Mapping[str, str]) -> None:
     """Each documented way to call the workflow is accepted."""
     run = _call(tmp_path, **inputs)
 
@@ -68,7 +69,7 @@ def test_a_well_formed_call_passes(tmp_path: Path, inputs: dict[str, str]) -> No
     ids=['event', 'string', 'object', 'person', 'not-json', 'no-label', 'both-modes'],
 )
 def test_a_malformed_call_fails(
-    tmp_path: Path, inputs: dict[str, str], reason: str
+    tmp_path: Path, inputs: Mapping[str, str], reason: str
 ) -> None:
     """Each mistake that would weaken a guard fails the run instead."""
     run = _call(tmp_path, **inputs)
@@ -262,12 +263,12 @@ def test_every_action_is_pinned_to_a_commit(path: Path) -> None:
     assert not [pin for pin in pins if not re.fullmatch(released, pin)]
 
 
-_CALLERS = readme_callers()
+_CALLERS = tuple(readme_callers())
 
 
 @pytest.mark.parametrize('caller', _CALLERS)
 def test_a_readme_caller_grants_what_the_workflow_declares(
-    caller: dict[str, Any],
+    caller: Mapping[str, Any],
 ) -> None:
     """GitHub does not start a called job that asks for more than its caller grants."""
     [job] = caller['jobs'].values()
@@ -281,7 +282,7 @@ def test_a_readme_caller_grants_what_the_workflow_declares(
 
 @pytest.mark.parametrize('caller', _CALLERS)
 def test_a_readme_caller_uses_the_events_and_names_the_workflow_defines(
-    caller: dict[str, Any],
+    caller: Mapping[str, Any],
 ) -> None:
     """The examples are copied, so each must be a call this workflow accepts."""
     [job] = caller['jobs'].values()
@@ -319,5 +320,5 @@ def test_the_readme_lists_every_input_and_secret() -> None:
     interface = WORKFLOW['on']['workflow_call']
 
     assert _CALLERS
-    for name in [*interface['inputs'], *interface['secrets']]:
+    for name in (*interface['inputs'], *interface['secrets']):
         assert f'| `{name}` |' in readme, name

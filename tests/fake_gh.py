@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+from collections.abc import Collection, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -16,7 +17,7 @@ STATE_DIR = Path(os.environ['FAKE_STATE'])
 STATE_FILE = STATE_DIR / 'state.json'
 
 
-def _view(state: dict[str, Any], field: str) -> object:
+def _view(state: Mapping[str, Any], field: str) -> object:
     """Return what `gh pr view --json` holds for one field."""
     match field:
         case 'labels':
@@ -31,14 +32,14 @@ def _view(state: dict[str, Any], field: str) -> object:
     sys.exit(f'fake gh: unexpected field: {field}')
 
 
-def _merge(flags: list[str]) -> str:
+def _merge(flags: Collection[str]) -> str:
     """Return the name of a `gh pr merge` call."""
     if '--disable-auto' in flags:
         return 'disable'
     return 'arm' if '--auto' in flags else 'merge'
 
 
-def _answer(state: dict[str, Any], args: list[str]) -> tuple[str, object, str]:
+def _answer(state: dict[str, Any], args: Sequence[str]) -> tuple[str, object, str]:
     """Return a call's name, its payload, and the jq program to print it with."""
     number = os.environ['PR_NUMBER']
     match args:

@@ -6,6 +6,7 @@ commits in the API's shape, by default each created by GitHub.
 """
 
 import subprocess
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -188,7 +189,7 @@ def test_a_trusted_verdict_names_the_head_it_inspected(tmp_path: Path) -> None:
     ids=['unsigned', 'invalid-signature', 'other-committer-in-the-payload'],
 )
 def test_a_commit_whose_signature_is_not_githubs_holds(
-    tmp_path: Path, change: dict[str, Any]
+    tmp_path: Path, change: Mapping[str, Any]
 ) -> None:
     """Only a commit GitHub signed as its own committer counts as created by GitHub."""
     repo = dependabot_branch(tmp_path)

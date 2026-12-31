@@ -5,6 +5,7 @@ approval that a push dismisses. With
 `wait-for-checks` another waits for the checks itself.
 """
 
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -30,13 +31,13 @@ def _review_rule(approvals: int, *, dismiss: bool) -> dict[str, Any]:
 
 
 _REVIEW_RULE = _review_rule(1, dismiss=True)
-_RULES_CI = [
+_RULES_CI = (
     _REVIEW_RULE,
     {
         'type': 'required_status_checks',
         'parameters': {'required_status_checks': [{'context': 'Run CI (3.13)'}]},
     },
-]
+)
 _BRANCH_LINT = {
     'name': 'main',
     'protected': True,
@@ -49,7 +50,7 @@ _HEAD = 'a' * 40
 def _gate(
     tmp_path: Path,
     *,
-    rules: list[dict[str, Any]],
+    rules: Sequence[dict[str, Any]],
     branch: dict[str, Any],
     expected: str = '',
     fail: str | None = None,
@@ -71,7 +72,7 @@ def _gate(
     ids=['ruleset', 'branch-protection'],
 )
 def test_one_required_check_of_any_name_is_enough_by_default(
-    tmp_path: Path, rules: list[dict[str, Any]], branch: dict[str, Any]
+    tmp_path: Path, rules: Sequence[dict[str, Any]], branch: dict[str, Any]
 ) -> None:
     """A ruleset and classic branch protection both make auto-merge wait."""
     run = _gate(tmp_path, rules=rules, branch=branch)
@@ -92,11 +93,11 @@ def test_a_base_branch_that_requires_no_check_holds(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     'review',
-    ([], [_review_rule(0, dismiss=True)], [_review_rule(1, dismiss=False)]),
+    ((), (_review_rule(0, dismiss=True),), (_review_rule(1, dismiss=False),)),
     ids=['no-rule', 'no-approval', 'approval-kept'],
 )
 def test_a_base_branch_that_keeps_old_approvals_holds(
-    tmp_path: Path, review: list[dict[str, Any]]
+    tmp_path: Path, review: Iterable[dict[str, Any]]
 ) -> None:
     """An armed merge would take a later push that no run has checked."""
     run = _gate(tmp_path, rules=[*review, *_RULES_CI[1:]], branch=_BRANCH_LINT)
@@ -198,17 +199,17 @@ def test_a_pending_check_is_waited_for(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ('checks', 'reason'),
     (
-        ([_check('lint', 'pass'), _check('test', 'fail')], '1 check(s) did not pass.'),
-        ([_check('lint', 'pass'), _check('test', 'cancel')], 'did not pass.'),
-        ([_check('test', 'fail'), _check('e2e', 'pending')], 'did not pass.'),
-        ([_check('lint', 'skipping')], 'Every check was skipped.'),
-        ([], "No check ran besides 'Bot auto-merge'."),
-        ([_check('test', 'pending')], 'Timed out with 1 check(s) pending.'),
+        ((_check('lint', 'pass'), _check('test', 'fail')), '1 check(s) did not pass.'),
+        ((_check('lint', 'pass'), _check('test', 'cancel')), 'did not pass.'),
+        ((_check('test', 'fail'), _check('e2e', 'pending')), 'did not pass.'),
+        ((_check('lint', 'skipping'),), 'Every check was skipped.'),
+        ((), "No check ran besides 'Bot auto-merge'."),
+        ((_check('test', 'pending'),), 'Timed out with 1 check(s) pending.'),
     ),
     ids=['failed', 'canceled', 'failed-early', 'all-skipped', 'none', 'timeout'],
 )
 def test_anything_but_green_checks_declines_and_passes_the_run(
-    tmp_path: Path, checks: list[dict[str, str]], reason: str
+    tmp_path: Path, checks: Iterable[dict[str, str]], reason: str
 ) -> None:
     """A decline warns and leaves the run green; the check itself is already red."""
     run = _wait(tmp_path, [_OWN, *checks])

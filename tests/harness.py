@@ -11,6 +11,7 @@ import re
 import shlex
 import subprocess
 import sys
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -132,7 +133,7 @@ def _lines(path: Path) -> list[str]:
 
 
 def run_step(
-    target: dict[str, Any],
+    target: Mapping[str, Any],
     tmp_path: Path,
     state: State | None = None,
     *,
