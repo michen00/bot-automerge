@@ -52,7 +52,7 @@ def _answer(state: dict[str, Any], args: list[str]) -> tuple[str, object, str]:
         case ['api', '-X', 'POST', path, *_] if path.endswith(f'/{number}/reviews'):
             return 'approve', None, 'empty'
         case ['api', *rest] if '--jq' in rest:
-            [path] = [arg for arg in rest if arg.startswith('repos/')]
+            [path] = (arg for arg in rest if arg.startswith('repos/'))
             program = rest[rest.index('--jq') + 1]
             if state['api_first'].get(path):
                 return path, state['api_first'][path].pop(0), program

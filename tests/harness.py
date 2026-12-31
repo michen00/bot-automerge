@@ -42,7 +42,7 @@ def steps(job: str = 'automerge') -> list[dict[str, Any]]:
 
 def step(name: str, job: str = 'automerge') -> dict[str, Any]:
     """Return the one step of a job with this name."""
-    [found] = [candidate for candidate in steps(job) if candidate['name'] == name]
+    [found] = (candidate for candidate in steps(job) if candidate['name'] == name)
     return found
 
 
@@ -92,7 +92,7 @@ class Run:
 
     def call(self, name: str) -> dict[str, Any]:
         """Return the one call of this name."""
-        [found] = [call for call in self.calls if call['name'] == name]
+        [found] = (call for call in self.calls if call['name'] == name)
         return found
 
 

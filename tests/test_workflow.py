@@ -114,7 +114,7 @@ def test_no_run_can_cancel_a_disarm() -> None:
 
 def test_each_step_waits_for_the_verdict_before_it() -> None:
     """A verdict that was never written, as after a failed step, stops the chain."""
-    names = [candidate['name'] for candidate in steps()]
+    names = (candidate['name'] for candidate in steps())
     chain = {
         'Decide eligibility': "steps.provenance.outputs.trusted == 'true'",
         'Hold unless the base branch requires CI and fresh approval': (
@@ -153,7 +153,7 @@ def test_the_last_step_runs_unless_this_run_held_a_trusted_head() -> None:
 def test_only_the_token_action_receives_the_app_key() -> None:
     """Besides that action's input, the workflow asks only whether the key is set."""
     key = '${{ secrets.app-private-key }}'
-    [receiver] = [candidate for candidate in _ALL_STEPS if key in str(candidate)]
+    [receiver] = (candidate for candidate in _ALL_STEPS if key in str(candidate))
     source = WORKFLOW_PATH.read_text(encoding='utf-8')
 
     assert re.findall(r'\$\{\{[^}]*\bsecrets\b[^}]*\}\}', source) == [
@@ -197,12 +197,12 @@ def test_the_approval_is_github_actions_and_the_merge_is_the_apps() -> None:
 
 def test_nothing_from_the_pull_request_is_checked_out() -> None:
     """The one checkout is of the default branch, and no step runs a local action."""
-    uses = [candidate['uses'] for candidate in _ALL_STEPS if 'uses' in candidate]
-    [checkout] = [
+    uses = (candidate['uses'] for candidate in _ALL_STEPS if 'uses' in candidate)
+    [checkout] = (
         candidate
         for candidate in _ALL_STEPS
         if candidate.get('uses', '').startswith('actions/checkout@')
-    ]
+    )
 
     assert checkout['with']['ref'] == '${{ github.event.repository.default_branch }}'
     assert not [action for action in uses if action.startswith('./')]
@@ -248,7 +248,7 @@ def test_the_wait_fits_in_the_jobs_timeout() -> None:
 def test_no_run_body_contains_an_expression(path: Path) -> None:
     """Actions would splice an expression into the script before the shell parses it."""
     jobs = load_yaml(path.read_text(encoding='utf-8'))['jobs'].values()
-    bodies = [body.get('run', '') for job in jobs for body in job.get('steps', [])]
+    bodies = (body.get('run', '') for job in jobs for body in job.get('steps', []))
 
     assert not [body for body in bodies if '${{' in body]
 
@@ -302,9 +302,9 @@ def test_this_repository_calls_the_workflow_as_the_readme_shows() -> None:
     """Its own runs then test the caller that others copy, apart from the pin."""
     path = ROOT / '.github' / 'workflows' / 'self-automerge.yml'
     own = load_yaml(path.read_text(encoding='utf-8'))
-    [shown] = [
+    [shown] = (
         caller for caller in _CALLERS if 'secrets' in caller['jobs']['bot-automerge']
-    ]
+    )
     pinned = own['jobs']['bot-automerge']['uses']
     placeholder = shown['jobs']['bot-automerge']['uses']
     own['jobs']['bot-automerge']['uses'] = placeholder
